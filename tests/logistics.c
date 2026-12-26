@@ -1,0 +1,234 @@
+#include "world/session.h"
+#include "ui/inventory.h"
+#include "raymath.h"
+#include <stdio.h>
+#include <string.h>
+#define CHECK(x) do{ if(!(x)){fprintf(stderr,"line %d: %s\n",__LINE__,#x);return 1;} }while(0)
+static RelayGame g;
+static Terrain *t=&g.terrain;
+static Items *it=&g.items;
+static Machines *m=&g.machines;
+static Player *p=&g.player;
+static void Run(int frames){
+    for(int i=0;i<frames;i++){
+        StepWater(t,.025f);
+        StepDrops(it,p,.025f);
+        StepMachines(m,t,p,it,&g.life.audio,NULL,.025f);
+    }
+}
+static bool Put(int x,int y,int z,int r,int axis){
+    return EditBlock(&g.landscape,t,x,y,z,IsFixture(r)?OrientedId(&t->blocks,r,axis):MachineId(&t->blocks,r,axis));
+}
+static void Click(int x,int y,int z,int held){
+    p->position=(Vector3){(x+.5f)*BLOCK,(y+.5f)*BLOCK-.707f,(z+3.25f)*BLOCK};
+    p->firstPerson=true;
+    it->slots[0]=held?(Stack){t->blocks.id[held],1}:(Stack){0};
+    p->carried=it->slots[0].id;
+    Vector3 eye=p->position;
+    eye.y+=.707f;
+    Camera3D cam={eye,Vector3Add(eye,(Vector3){0,0,-1}),{0,1,0},56,CAMERA_PERSPECTIVE};
+    Mine(&g.mining,m,t,&g.landscape,p,cam,it,&g.life,(Controls){.place=true},.016f);
+}
+int main(void){
+    CHECK(GenerateTerrain(t,63));
+    SpawnPlayer(&g);
+    BlockFactory *f=&t->blocks;
+    CHECK(Put(70,55,70,STONE,0));
+    p->position=(Vector3){70.5f*BLOCK,56*BLOCK+.65f,70.5f*BLOCK};
+    p->grounded=false;
+    p->verticalSpeed=-2;
+    float peak=0;
+    for(int frame=0;frame<100;frame++){
+        StepPlayer(p,(Controls){0},1.f/60);
+        peak=fmaxf(peak,p->compression);
+    }
+    CHECK(peak>.03f && fabsf(p->compression)<.001f);
+    p->position.x=70.95f*BLOCK;
+    for(int i=0;i<30;i++) StepPlayer(p,(Controls){0},1.f/60);
+    CHECK(fabsf(p->edgeBias)>.7f);
+    SpawnPlayer(&g);
+    int grid[]={28,0,28,0,f->id[BENCH],0,0,0,0};
+    int recipe=MatchRecipe(grid,f);
+    CHECK(recipe>=0 && Product(f,recipes+recipe)==f->id[BUILDER]);
+    CHECK(Put(55,60,50,BUILDER,0));
+    Click(55,60,50,AIR);
+    CHECK(g.mining.inspected==f->id[BUILDER]);
+    CHECK(CatalogGroup(f,f->id[SHAFT])==31 && CatalogGroup(f,f->id[PLANK])==12);
+    CHECK(CatalogGroup(f,f->id[LAVA_BUCKET])==32);
+    CHECK(it->builder);
+    it->builder=false;
+    for(int k=0;k<2;k++){
+        Stack input={f->id[k?PLANK:STONE],10};
+        for(int i=0;i<10;i++){
+            CHECK(BuildChoice(it,&input,f,i));
+            CHECK(it->slots[i].id==f->id[(k?JOINERY0:PILLAR0)+i] && it->slots[i].count==1);
+        }
+        CHECK(!input.count && !input.id && !BuildChoice(it,&input,f,0));
+        memset(it->slots,0,sizeof it->slots);
+    }
+    Stack carved={f->id[STONE],5};
+    for(int i=10;i<15;i++) CHECK(BuildChoice(it,&carved,f,i));
+    CHECK(!carved.count);
+    Stack stone={f->id[STONE],1};
+    for(int i=0;i<CAPACITY;i++) it->slots[i]=(Stack){f->id[STONE],STACK};
+    CHECK(!BuildChoice(it,&stone,f,0) && stone.count==1);
+    memset(it->slots,0,sizeof it->slots);
+    int roles[]={WRENCH,BELT,FUNNEL,CHEST,MASONRY,DOOR,BOILER,STEAM_ENGINE,HEATER};
+    int count=(int)(sizeof roles/sizeof roles[0]);
+    for(int j=0;j<count;j++){
+        const Recipe *r=NULL;
+        for(int i=0;i<RECIPE_COUNT;i++) if(Product(f,recipes+i)==f->id[roles[j]]) r=recipes+i;
+        CHECK(r);
+        int ids[9];
+        for(int k=0;k<9;k++) ids[k]=Ingredient(f,r->pattern[k]);
+        CHECK(MatchRecipe(ids,f)==r-recipes && Product(f,r)==f->id[roles[j]]);
+        CHECK(r->amount==(j==4?4:1));
+    }
+    int plants=0;
+    for(int x=0;x<SIDE;x++) for(int z=0;z<SIDE;z++) for(int y=0;y<SEA_LEVEL;y++){
+        if(BlockAt(t,x,y,z)!=f->id[KELP]) continue;
+        CHECK(WaterAt(t,x,y,z)==WATER_SOURCE);
+        if(!plants++){
+            CHECK(EditBlock(&g.landscape,t,x,y,z,AIR) && WaterAt(t,x,y,z)==WATER_SOURCE);
+            GenerateChunk(t,x/CHUNK*CHUNK,z/CHUNK*CHUNK);
+            CHECK(!BlockAt(t,x,y,z) && WaterAt(t,x,y,z)==WATER_SOURCE);
+        }
+    }
+    CHECK(plants);
+    Kiln *kiln=OpenKiln(it,t,25,60,25);
+    kiln->input=(Stack){f->id[KELP],1};
+    kiln->fuel=(Stack){f->id[PLANK],1};
+    StepKilns(it,f,2);
+    CHECK(kiln->output.id==f->id[DRIED_KELP] && kiln->output.count==1);
+
+    BlockPos low={60,60,50},high={60,60,54};
+    CHECK(Put(60,60,50,SHAFT,0) && Put(60,60,54,SHAFT,0));
+    CHECK(Put(59,60,50,MOTOR,0) && Put(60,60,52,STONE,0));
+    it->slots[0]=(Stack){f->id[BELT],1};
+    CHECK(StartOrJoin(m,&g.landscape,t,p,it,low));
+    CHECK(!StartOrJoin(m,&g.landscape,t,p,it,high) && it->slots[0].count);
+    CHECK(Put(60,60,52,AIR,0));
+    CHECK(StartOrJoin(m,&g.landscape,t,p,it,high) && !it->slots[0].count);
+    Run(2);
+    p->grounded=true;
+    p->position=(Vector3){60.5f*BLOCK,61*BLOCK,50.5f*BLOCK};
+    float riding=p->position.z;
+    Run(8);
+    CHECK(p->position.z>riding);
+    p->flying=true;
+    riding=p->position.z;
+    Run(2);
+    CHECK(p->position.z==riding);
+    p->flying=p->grounded=false;
+    Camera3D down={.position={0,1,0},.target={0,0,0}};
+    it->slots[0]=(Stack){f->id[PLANK],8};
+    CHECK(ThrowSelected(it,p,down,false) && it->slots[0].count==7);
+    CHECK(ThrowSelected(it,p,down,true) && !it->slots[0].count);
+    CHECK(!ThrowSelected(it,p,down,false));
+    Run(12);
+    CHECK(it->used==2 && it->drops[0].onBelt && it->drops[1].onBelt && it->drops[1].stack.count==7);
+    CHECK(Put(60,59,55,STONE,0) && Put(60,59,56,STONE,0));
+    Run(370);
+    CHECK(it->used==2 && !it->drops[0].onBelt && it->drops[0].pos.z>55*BLOCK &&
+          it->drops[0].sleeping && it->drops[0].pos.y<61*BLOCK);
+    it->used=0;
+    CHECK(Put(60,60,56,CHEST,0) && Put(60,60,55,FUNNEL,2));
+    Run(2);
+    CHECK(MachineAt(m,high)->rpm==16);
+    it->slots[0]=(Stack){f->id[MASONRY],2};
+    CHECK(FeedBelt(MachineAt(m,low),it,false) && it->used==1 && it->slots[0].count==1);
+    Run(100);
+    CHECK(it->drops[0].pos.z>51*BLOCK);
+    Run(300);
+    Change *chest=CellEdit(t,60,60,56);
+    CHECK(!it->used && chest->storage && chest->storage[0].count==1 && chest->storage[0].id==f->id[MASONRY]);
+    for(int i=0;i<CHEST_SLOTS;i++) chest->storage[i]=(Stack){f->id[MASONRY],STACK};
+    CHECK(FeedBelt(MachineAt(m,low),it,false));
+    Run(420);
+    CHECK(it->used==1 && it->drops[0].onBelt && it->drops[0].stack.count==1);
+    chest->storage[2].count--;
+    Run(1);
+    CHECK(!it->used && chest->storage[2].count==STACK);
+    Click(60,60,56,AIR);
+    CHECK(it->chest==chest);
+    Run(14);
+    CHECK(MachineAt(m,(BlockPos){60,60,56})->motion==1);
+    it->chest=NULL;
+    CHECK(Put(59,60,50,AIR,0) && Put(59,60,50,CRANK,3));
+    BlockPos crank={59,60,50};
+    StepMachines(m,t,p,it,&g.life.audio,&crank,.1f);
+    CHECK(MachineAt(m,high)->rpm==-16);
+    it->slots[0]=(Stack){f->id[PLANK],1};
+    CHECK(FeedBelt(MachineAt(m,high),it,false));
+    float start=it->drops[0].pos.z;
+    StepMachines(m,t,p,it,&g.life.audio,&crank,.08f);
+    CHECK(it->drops[0].pos.z<start);
+    start=it->drops[0].pos.z;
+    Run(2);
+    CHECK(it->drops[0].pos.z==start);
+    it->used=0;
+    CHECK(Put(70,60,50,TANK,0) && Put(70,61,50,TANK,0));
+    CellEdit(t,70,61,50)->state=700;
+    CellEdit(t,70,60,50)->state=800;
+    Run(3);
+    const Machine *upper=MachineAt(m,(BlockPos){70,61,50});
+    CHECK(upper && upper->limit==2000 && upper->total==1500 && upper->edit->state==500);
+    CHECK(CellEdit(t,70,60,50)->state==1000);
+    CHECK(Put(73,60,50,MOTOR,0) && Put(74,60,50,PUMP,0) && Put(74,60,51,PIPE,0));
+    CHECK(Put(74,60,49,PIPE,0));
+    t->water[74][48][60]=WATER_SOURCE;
+    Click(74,60,51,WRENCH);
+    Run(10);
+    CHECK(CellEdit(t,74,60,51)->jets==16 && WaterAt(t,74,60,52)==WATER_JET);
+    CHECK(MachineAt(m,(BlockPos){74,60,50})->discharge==4 && WaterAt(t,74,59,52)>0);
+    Click(74,60,51,WRENCH);
+    Run(12);
+    CHECK(!CellEdit(t,74,60,51)->jets && !WaterAt(t,74,60,52));
+    // A two-cell door can be opened by its top, then closed by its base.
+    CHECK(Put(80,59,50,STONE,0));
+    it->slots[0]=(Stack){f->id[DOOR],1};
+    CHECK(Place(it,&g.landscape,t,p,80,60,50));
+    Vector3 feet={80.5f*BLOCK,60*BLOCK,50.5f*BLOCK};
+    CHECK(Occupied(t,feet,BODY_RADIUS,BODY_HEIGHT));
+    Click(80,61,50,AIR);
+    CHECK(!Occupied(t,feet,BODY_RADIUS,BODY_HEIGHT));
+    Click(80,60,50,AIR);
+    CHECK(Occupied(t,feet,BODY_RADIUS,BODY_HEIGHT));
+    for(int x=36;x<=44;x++) for(int z=36;z<=44;z++) CHECK(Put(x,59,z,STONE,0));
+    it->selected=0;
+    it->slots[0]=(Stack){f->id[LAVA_BUCKET],1};
+    CHECK(LavaBucket(it,t,&g.landscape,40,63,40,false));
+    CHECK(it->slots[0].id==f->id[BUCKET]);
+    for(int k=0;k<8;k++) StepLava(t,&g.landscape,.24f);
+    CHECK(LavaAt(t,40,60,40)==8 && LavaAt(t,41,60,40)>0 && !LavaAt(t,41,63,40));
+    CHECK(!LavaBucket(it,t,&g.landscape,41,60,40,false));
+    CHECK(LavaBucket(it,t,&g.landscape,40,63,40,false));
+    CHECK(it->slots[0].id==f->id[LAVA_BUCKET]);
+    for(int k=0;k<18;k++) StepLava(t,&g.landscape,.24f);
+    CHECK(!LavaAt(t,40,60,40) && !LavaAt(t,41,60,40));
+    CHECK(LavaBucket(it,t,&g.landscape,45,60,45,false));
+    t->water[46][45][60]=WATER_SOURCE;
+    WakeWater(t,46,45);
+    unsigned beforeSteam=t->particleCursor;
+    StepLava(t,&g.landscape,.24f);
+    CHECK(BlockAt(t,45,60,45)==f->id[STONE] && t->particleCursor>beforeSteam);
+    CHECK(SaveWorld(&g,"build/logistics.dat"));
+    CHECK(RestoreWorld(&g,"build/logistics.dat"));
+    CHECK(BlockAt(t,45,60,45)==f->id[STONE]);
+    Run(3);
+    CHECK(CellEdit(t,60,60,56)->storage[2].count==STACK);
+    CHECK(MachineAt(m,high)->edit->state==36);
+    CHECK(DetachBelt(&g.landscape,t,(BlockPos){60,60,52}));
+    CHECK(!BlockAt(t,60,60,53) && !CellEdit(t,60,60,50)->state && !CellEdit(t,60,60,54)->state);
+    CHECK(RestoreWorld(&g,"world.dat") || !FileExists("world.dat"));
+    FreeMachines(m);
+    it->used=1;
+    it->drops[0]=(Drop){.stack={f->id[PLANK],1},.onBelt=true,.sleeping=true};
+    m->ready=true; m->revision=t->revision; m->ox=t->ox; m->oz=t->oz; m->seed=t->seed;
+    StepMachines(m,t,p,it,&g.life.audio,NULL,.02f);
+    CHECK(!it->drops[0].onBelt && !it->drops[0].sleeping);
+    FreeMachines(m);
+    FreeTerrain(t);
+    FreeKilns(it);
+    return 0;
+}

@@ -1,0 +1,4 @@
+- Oyunun yeni adı TerraCore.
+- Gece zombi ve vampirler engebeli arazide daha kolay doğuyor. Yaratıcı modda görünüyor ve saldırmıyorlar.
+- Pasif kara hayvanı sınırı 24'ten 21'e indirildi.
+- Vadi dünyası, mekanik testere ve otomatik çam çiftliği bu pakete dahil.

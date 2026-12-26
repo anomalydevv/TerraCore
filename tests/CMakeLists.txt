@@ -1,0 +1,58 @@
+add_executable(engine_tests animation.c)
+target_link_libraries(engine_tests PRIVATE relay_engine)
+add_test(NAME engine_animation COMMAND engine_tests)
+
+add_executable(focus_tests focus.c)
+target_link_libraries(focus_tests PRIVATE relay_engine)
+add_test(NAME focus_audio COMMAND focus_tests)
+set_tests_properties(focus_audio PROPERTIES TIMEOUT 5)
+
+add_executable(movement_tests movement.c)
+target_include_directories(movement_tests PRIVATE "${PROJECT_SOURCE_DIR}/game/src")
+target_link_libraries(movement_tests PRIVATE relay_game relay_engine)
+add_test(NAME movement COMMAND movement_tests)
+
+# Keep the existing --test command without exposing tests to either library.
+add_library(relay_smoke_support STATIC smoke.c)
+target_include_directories(relay_smoke_support PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}" PRIVATE "${PROJECT_SOURCE_DIR}/game/src")
+target_link_libraries(relay_smoke_support PRIVATE relay_game relay_engine)
+target_link_libraries(TerraCore PRIVATE relay_smoke_support)
+target_compile_definitions(TerraCore PRIVATE RELAY_ENABLE_SMOKE)
+add_test(NAME relay_smoke COMMAND TerraCore --test)
+set_tests_properties(relay_smoke PROPERTIES TIMEOUT 180)
+add_test(NAME relay_version COMMAND TerraCore --version)
+set_tests_properties(relay_version PROPERTIES PASS_REGULAR_EXPRESSION "TerraCore" TIMEOUT 5)
+
+add_executable(voxel_tests voxel.c)
+target_include_directories(voxel_tests PRIVATE "${PROJECT_SOURCE_DIR}/game/src")
+target_link_libraries(voxel_tests PRIVATE relay_game relay_engine)
+add_test(NAME voxel COMMAND voxel_tests WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}")
+
+add_executable(machine_tests machines.c)
+target_include_directories(machine_tests PRIVATE "${PROJECT_SOURCE_DIR}/game/src")
+target_link_libraries(machine_tests PRIVATE relay_game relay_engine)
+add_test(NAME machines COMMAND machine_tests WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}")
+
+add_executable(acoustic_tests acoustics.c)
+target_include_directories(acoustic_tests PRIVATE "${PROJECT_SOURCE_DIR}/game/src")
+target_link_libraries(acoustic_tests PRIVATE relay_game relay_engine)
+add_test(NAME acoustics COMMAND acoustic_tests WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}")
+
+add_executable(logistics_tests logistics.c)
+target_include_directories(logistics_tests PRIVATE "${PROJECT_SOURCE_DIR}/game/src")
+target_link_libraries(logistics_tests PRIVATE relay_game relay_engine)
+add_test(NAME logistics COMMAND logistics_tests WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}")
+
+add_executable(steam_tests steam.c)
+target_include_directories(steam_tests PRIVATE "${PROJECT_SOURCE_DIR}/game/src")
+target_link_libraries(steam_tests PRIVATE relay_game relay_engine)
+add_test(NAME steam COMMAND steam_tests WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}")
+
+add_executable(survival_tests survival.c)
+target_include_directories(survival_tests PRIVATE "${PROJECT_SOURCE_DIR}/game/src")
+target_link_libraries(survival_tests PRIVATE relay_game relay_engine)
+add_test(NAME survival COMMAND survival_tests WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}")
+add_test(NAME workshop_gallery COMMAND TerraCore --test)
+set_tests_properties(workshop_gallery PROPERTIES ENVIRONMENT "RELAY_GALLERY=1" TIMEOUT 120)
+add_test(NAME wilderness COMMAND TerraCore --test)
+set_tests_properties(wilderness PROPERTIES ENVIRONMENT "RELAY_WILDERNESS=1" TIMEOUT 120)

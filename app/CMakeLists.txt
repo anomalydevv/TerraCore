@@ -1,0 +1,7 @@
+add_executable(TerraCore main.c)
+if(WIN32)
+    target_sources(TerraCore PRIVATE session_win32.c)
+    target_link_libraries(TerraCore PRIVATE user32)
+endif()
+target_link_libraries(TerraCore PRIVATE relay_game relay_engine)
+set_target_properties(TerraCore PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${PROJECT_SOURCE_DIR}")
