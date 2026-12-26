@@ -161,6 +161,16 @@ int main(int argc,char **argv)
     life->daylight=1;
     for(int tick=0;tick<40;tick++) StepNight(life,p,Vector3Zero(),.05f);
     CHECK(!a[0].hp && !a[1].hp);
+    CHECK(Hatch(life,p,96,60,94,VAMPIRE_EGG));
+    CHECK(!Hatch(life,p,96,60,94,ZOMBIE_EGG));
+    CHECK(Hatch(life,p,98,60,94,RABBIT_EGG));
+    StepNight(life,p,Vector3Zero(),.02f);
+    CHECK(a[2].hp>0 && a[2].kind==1 && !a[2].tracking && !a[2].windup);
+    p->creative=false;
+    StepNight(life,p,Vector3Zero(),.02f);
+    CHECK(a[2].tracking);
+    a[2]=(Hunter){0};
+    life->animals[NATURAL_HERD]=(Animal){0};
     life->daylight=0;
     p->creative=false;
     life->night.arrival=0;

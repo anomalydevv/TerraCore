@@ -140,6 +140,13 @@ void Mine(Mining *m,Machines *machines,Terrain *t,Landscape *s,Player *p,Camera3
             int held=t->blocks.byId[hand->id].role;
             BlockPos q={xPlace,yPlace,zPlace};
             int dx=q.x-cell[0],dy=q.y-cell[1],dz=q.z-cell[2];
+            if(IsEgg(held) && hand->count){
+                bool ok=Hatch(life,p,q.x,q.y,q.z,held);
+                if(ok && !p->creative && !--hand->count) hand->id=0;
+                Emit(&life->audio,p,CONTACT,hit,.38f,ok?1.45f:.55f);
+                return;
+            }
+            if(r==DEPOT && !input.sprint && held!=PRESS && FeedBelt(MachineAt(machines,m->target),items,p->creative)) return;
             if(e && r==MOTOR && p->creative && (!IsMachine(held) || held==MOTOR) && !input.sprint){
                 m->motorPanel=true;
                 m->dragging=false;
@@ -181,7 +188,15 @@ void Mine(Mining *m,Machines *machines,Terrain *t,Landscape *s,Player *p,Camera3
                 return;
             }
             if(held==FUNNEL){
-                if(r==CHEST && !dy && abs(dx)+abs(dz)==1){
+                if(dy==1 && Conveyor(MachineAt(machines,m->target))){
+                    int facing=((int)roundf(p->yaw/(PI*.5f))+4)&3;
+                    for(int a=0;a<4;a++){
+                        int x=q.x-(a==1)+(a==3),z=q.z-(a==0)+(a==2);
+                        if(t->blocks.byId[BlockAt(t,x,q.y,z)].role==CHEST){facing=a;break;}
+                    }
+                    if(PlaceOriented(items,s,t,p,q.x,q.y,q.z,OrientedId(&t->blocks,FUNNEL,facing)))
+                        Emit(&life->audio,p,CONTACT,hit,.36f,.62f);
+                }else if(r==CHEST && !dy && abs(dx)+abs(dz)==1){
                     int facing=dx?dx>0?1:3:dz>0?0:2;
                     if(PlaceOriented(items,s,t,p,q.x,q.y,q.z,OrientedId(&t->blocks,FUNNEL,facing)))
                         Emit(&life->audio,p,CONTACT,hit,.36f,.62f);
@@ -356,7 +371,7 @@ void Mine(Mining *m,Machines *machines,Terrain *t,Landscape *s,Player *p,Camera3
             }
             if(b->role==CHEST) for(int a=0;a<4;a++){
                 int u=x+(a==1)-(a==3),w=z+(a==0)-(a==2);
-                if(BlockAt(t,u,y,w)==OrientedId(&t->blocks,FUNNEL,a) && SetBlock(s,t,u,y,w,AIR) && !p->creative)
+                if(!Conveyor(MachineAt(machines,(BlockPos){u,y-1,w})) && BlockAt(t,u,y,w)==OrientedId(&t->blocks,FUNNEL,a) && SetBlock(s,t,u,y,w,AIR) && !p->creative)
                     SpawnDrop(items,t->blocks.id[FUNNEL],center);
             }
             if(contents && !p->creative) SpawnDrop(items,contents<3?26+contents:t->blocks.id[contents==3?COPPER_PLATE:IRON_PLATE],center);

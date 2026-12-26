@@ -48,6 +48,7 @@ const Recipe recipes[RECIPE_COUNT]={
     {-BUILDER,1,false,"F.F" ".X." "..."},
     {-WRENCH,1,false,"F.F" ".F." ".I."},
     {-BELT,1,false,"YYY" "LLL" "..."},
+    {-DEPOT,1,false,"FFF" ".P." "PPP"},
     {-FUNNEL,1,false,"Y.Y" "YLY" ".L."},
     {-CHEST,1,false,"PPP" "P.P" "PPP"},
     {-MASONRY,4,false,"SS." "SS." "..."},

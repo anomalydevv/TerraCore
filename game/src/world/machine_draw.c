@@ -141,6 +141,15 @@ static void Fixture(const Landscape *s,int role,Vector3 p,Quaternion turn,float 
     case DOOR:
         Swing(s,GATE,p,turn,size,tint,(Vector3){-.425f,0,0},QuaternionFromEuler(0,PI*.5f*ease,0));
         break;
+    case DEPOT:{
+        Color iron=ColorTint(tint,(Color){68,77,81,255}),wood=ColorTint(tint,(Color){161,90,46,255});
+        DrawCube(Offset(p,turn,size,0,-.42f),size*.82f,size*.16f,size*.82f,iron);
+        DrawCube(Offset(p,turn,size,0,-.19f),size*.55f,size*.32f,size*.55f,wood);
+        DrawCube(Offset(p,turn,size,0,.02f),size*.98f,size*.16f,size*.98f,iron);
+        DrawCube(Offset(p,turn,size,0,.14f),size*.92f,size*.08f,size*.92f,ColorTint(tint,(Color){221,155,74,255}));
+        DrawCube(Offset(p,turn,size,0,.19f),size*.77f,size*.02f,size*.77f,ColorTint(tint,(Color){161,172,174,255}));
+        break;
+    }
     case CHEST:
         PartDraw(s,COFFER,p,turn,size,tint);
         Swing(s,LID,p,turn,size,tint,(Vector3){0,.105f,-.4f},QuaternionFromEuler(-1.48f*ease,0,0));
@@ -522,7 +531,11 @@ static void Workshop(const Machine *a,const Kiln *kilns,const Landscape *s,Vecto
         }
         int axis=a->role==PRESS && a->axis%3==1?2:a->axis;
         float stroke=a->role==PRESS?PressStroke(a):0;
-        if(a->role==PRESS) PressShadow(s,a->pos,p,stroke);
+        if(a->role==PRESS){
+            PressShadow(s,a->pos,p,stroke);
+            int support=BlockAt(s->terrain,a->pos.x,a->pos.y-2,a->pos.z);
+            if(s->terrain->blocks.byId[support].role==DEPOT) stroke*=1+(1-DEPOT_HEIGHT)*32/25.5f;
+        }
         Assembly(s,a->role,p,q,BLOCK,tint,a->links,state,Rotation(axis,a->angle),stroke);
         if(a->role==PIPE) for(int d=0;d<6;d++) if(a->ports&(1<<d)){
             PartDraw(s,OUTLET,p,Rotation(d/2+3*(d%2),0),BLOCK,tint);
@@ -866,6 +879,7 @@ void DrawMachineHud(Font font,const Machines *m,const Terrain *t,const BlockPos 
                     a->rpm,a->flowing?fabsf(a->rpm)*4:0,status);
         }
         if(IsDoor(a->role)) msg="Plank door   /   RMB";
+        if(a->role==DEPOT) msg="Depot   /   Sağ tık ile koy veya boş elle al";
         if(a->role==CHEST) msg="Chest   /   RMB to open";
         if(a->role==FUNNEL) msg="Intake funnel   /   To chest";
         if(Conveyor(a)) msg=TextFormat("Belt    %.0f RPM    RMB to load or take",a->rpm);

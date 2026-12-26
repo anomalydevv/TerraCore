@@ -2,7 +2,7 @@
 #include "world/items.h"
 #include "world/acoustics.h"
 enum { NIGHT_BODY, NIGHT_LEFT_ARM, NIGHT_LEG, NIGHT_RIGHT_ARM, NIGHT_PARTS };
-enum { NIGHT_LIMIT=2, HERD=21, HAB=SIDE/2, SHOALS=6, SCHOOL=5 };
+enum { NIGHT_LIMIT=18, NATURAL_HERD=21, HERD=37, HAB=SIDE/2, SHOALS=6, SCHOOL=5 };
 typedef struct {
     unsigned short region[HAB*HAB],area[HAB*HAB+1];
     bool stale;
@@ -28,6 +28,9 @@ typedef struct {
     Vector3 pos;
     float hp,yaw,stride,windup,cooldown,stun,hurt,fade;
     int kind;
+    bool summoned,tracking;
+    float patrol,memory;
+    Vector3 lastSeen;
 } Hunter;
 typedef struct {
     Hunter enemies[NIGHT_LIMIT];
@@ -62,5 +65,6 @@ void FreeNight(Night *night);
 void SawContact(Life *l,Items *it,const Terrain *t,Vector3 edge);
 void StepNight(Life *life,Player *player,Vector3 shift,float dt);
 void DrawNight(const Night *night,const Landscape *scene,Camera3D camera);
+bool Hatch(Life *life,Player *p,int x,int y,int z,int egg);
 bool OpenStrike(const Terrain *terrain,Vector3 from,Vector3 target);
 bool HitCreature(Life *life,Items *items,Player *p,Vector3 start,Vector3 dir,float limit,bool strike);

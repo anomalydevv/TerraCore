@@ -96,6 +96,12 @@ static void Simulate(Player *p,float dx,float dz,Controls input,float dt)
         bool deep=InWater(p,.38f);
         if(deep) rate*=.70f;
         bool surface=deep && input.swim && !InWater(p,.64f);
+        if(p->knockback.x || p->knockback.y){
+            MoveAxis(p,p->knockback.x*h,0,false);
+            MoveAxis(p,0,p->knockback.y*h,false);
+            p->knockback=Vector2Scale(p->knockback,expf(-5*h));
+            if(Vector2LengthSqr(p->knockback)<.0001f) p->knockback=Vector2Zero();
+        }
         if(dx) MoveAxis(p,rate*dx/steps,0,surface);
         if(dz) MoveAxis(p,0,rate*dz/steps,surface);
         if(p->flying){
@@ -120,6 +126,11 @@ static void Simulate(Player *p,float dx,float dz,Controls input,float dt)
             p->grounded=p->verticalSpeed<0;
             next.y=p->grounded ? ceilf(next.y/BLOCK)*BLOCK :
                 floorf((next.y+BODY_HEIGHT)/BLOCK)*BLOCK-BODY_HEIGHT;
+            if(p->grounded){
+                Vector3 slab=next;
+                slab.y-=(1-DEPOT_HEIGHT)*BLOCK;
+                if(!Blocked(p,slab)) next=slab;
+            }
             p->verticalSpeed=0;
         }
         p->position=next;

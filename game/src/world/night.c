@@ -33,6 +33,30 @@ bool OpenStrike(const Terrain *t,Vector3 from,Vector3 target)
     return true;
 }
 
+bool Hatch(Life *l,Player *p,int x,int y,int z,int egg)
+{
+    const Terrain *t=p->terrain;
+    Vector3 q={(x+.5f)*BLOCK,y*BLOCK,(z+.5f)*BLOCK};
+    if(!IsEgg(egg) || y<1 || y+2>=HEIGHT || !BlockAt(t,x,y-1,z) ||
+       WaterAt(t,x,y,z) || LavaAt(t,x,y,z) || Occupied(t,q,.23f,.99f) ||
+       Vector3DistanceSqr(q,p->position)<.21f) return false;
+    for(int i=0;i<NIGHT_LIMIT;i++)
+        if(l->night.enemies[i].hp>0 && Vector3DistanceSqr(q,l->night.enemies[i].pos)<.21f) return false;
+    for(int i=0;i<HERD;i++)
+        if(l->animals[i].hp>0 && Vector3DistanceSqr(q,l->animals[i].pos)<.21f) return false;
+    if(egg>=COW_EGG){
+        for(int i=NATURAL_HERD;i<HERD;i++) if(l->animals[i].hp<=0){
+            l->animals[i]=(Animal){.pos=q,.type=egg-COW_EGG,.hp=1,.wait=1};
+            return true;
+        }
+    }else for(int i=2;i<NIGHT_LIMIT;i++) if(l->night.enemies[i].hp<=0){
+        int kind=egg-ZOMBIE_EGG;
+        l->night.enemies[i]=(Hunter){.pos=q,.kind=kind,.hp=vitality[kind],.fade=1,.cooldown=1,.summoned=true};
+        return true;
+    }
+    return false;
+}
+
 static bool SpawnHunter(Night *night,Player *p,int index)
 {
     const Terrain *t=p->terrain;
@@ -82,13 +106,13 @@ void StepNight(Life *l,Player *p,Vector3 shift,float dt)
     for(int i=0;i<NIGHT_LIMIT;i++){
         Hunter *a=n->enemies+i;
         if(a->hp<=0){
-            if(dark && n->arrival<=0) n->arrival=SpawnHunter(n,p,i)?9:1;
+            if(i<2 && dark && n->arrival<=0) n->arrival=SpawnHunter(n,p,i)?9:1;
             continue;
         }
         a->pos=Vector3Subtract(a->pos,shift);
         Vector3 delta=Vector3Subtract(p->position,a->pos);
         float dist=Vector3Length(delta);
-        a->fade=Clamp(a->fade+dt*(dark?1:-.75f),0,1);
+        a->fade=Clamp(a->fade+dt*((dark || a->summoned)?1:-.75f),0,1);
         if(dist>28 || !a->fade || Occupied(p->terrain,a->pos,.15f,.87f)){
             a->hp=0;continue;
         }
@@ -105,10 +129,33 @@ void StepNight(Life *l,Player *p,Vector3 shift,float dt)
         a->hurt=fmaxf(0,a->hurt-dt);
         a->cooldown=fmaxf(0,a->cooldown-dt);
         a->stun=fmaxf(0,a->stun-dt);
-        if(p->creative){a->windup=0;a->yaw=atan2f(delta.x,delta.z);continue;}
-        if(!dark || a->stun>0) continue;
+        a->lastSeen=Vector3Subtract(a->lastSeen,shift);
+        if((!dark && !a->summoned) || a->stun>0) continue;
         Vector3 chest=Vector3Add(a->pos,(Vector3){0,.53f,0});
         Vector3 target=Vector3Add(p->position,(Vector3){0,.48f,0});
+        float range=(a->kind?10.f:8.f)+(a->tracking?3.f:0);
+        a->tracking=!p->creative && !l->sleep && p->health>0 && dist<range && OpenStrike(p->terrain,chest,target);
+        if(!a->tracking){
+            a->windup=0;
+            a->memory=p->creative?0:fmaxf(0,a->memory-dt);
+            Vector3 trail=Vector3Subtract(a->lastSeen,a->pos);
+            if(a->memory>0 && hypotf(trail.x,trail.z)>.25f){
+                a->yaw=atan2f(trail.x,trail.z);
+                a->patrol=0;
+            }else{
+                a->patrol-=dt;
+                if(a->patrol<=0){
+                    a->yaw+=GetRandomValue(-240,240)*.01f;
+                    a->patrol=GetRandomValue(22,47)*.1f;
+                }
+                if(a->patrol<1.5f) continue;
+            }
+            if(Walk(p->terrain,a,(Vector3){sinf(a->yaw)*dt*.52f,0,cosf(a->yaw)*dt*.52f})) a->stride+=dt*3;
+            else {a->memory=a->patrol=0;a->yaw+=PI*.5f;}
+            continue;
+        }
+        a->lastSeen=p->position;
+        a->memory=2;
         if(a->windup>0){
             a->windup=fmaxf(0,a->windup-dt);
             if(a->windup>0) continue;

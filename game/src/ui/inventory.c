@@ -267,7 +267,8 @@ int CatalogGroup(const BlockFactory *f,int id)
     if(r==BUCKET || r==WATER_BUCKET || r==LAVA_BUCKET || r==PIPE || r==PUMP || r==TANK) return 32;
     if(r==SAW || r==HEATER || r==STEAM_ENGINE || r==BOILER || r==MOTOR || r==PRESS || r==FURNACE || r==BENCH || r==BUILDER) return 33;
     if(IsMachine(r) && r!=GLASS) return 31;
-    if(r==BELT || r==FUNNEL || r==CHEST) return 34;
+    if(IsEgg(r)) return r<=VAMPIRE_EGG?61:62;
+    if(r==DEPOT || r==BELT || r==FUNNEL || r==CHEST) return 34;
     if(r==WOOD || r==PLANK || r==DOOR || (r>=JOINERY0 && r<=JOINERY9)) return 12;
     if(r==IRON_BLOCK || r==TITANIUM_BLOCK) return 14;
     if(r==STONE || r==MASONRY || (r>=PILLAR0 && r<=PILLAR9) || (r>=ASHLAR && r<=ROSETTE)) return 11;
@@ -282,6 +283,12 @@ int CatalogGroup(const BlockFactory *f,int id)
 // Twelve-pixel glyphs use the same copper, enamel and timber palette as the world.
 static void CategoryIcon(int index,float x,float y)
 {
+    if(index==6){
+        DrawEllipse(ox+x*unit,oy+y*unit,9*unit,12*unit,paper);
+        DrawCircle(ox+(x-3)*unit,oy+(y-3)*unit,3*unit,DARKGREEN);
+        DrawCircle(ox+(x+3)*unit,oy+(y+4)*unit,2*unit,DARKGREEN);
+        return;
+    }
     static const char *art[6][12]={
         {"............",".1111..3333.",".1222..3444.",".1222..3444.",".1222..3444.","............",
          "............",".5555..7777.",".5666..7888.",".5666..7888.",".5666..7888.","............"},
@@ -307,10 +314,10 @@ static void CategoryIcon(int index,float x,float y)
 
 static void CatalogGrid(RelayGame *g,bool draw,bool right)
 {
-    static const char *tabs[]={"Tümü","Bloklar","Ekipman","Teknoloji","Doğa","Diğer"};
+    static const char *tabs[]={"Tümü","Bloklar","Ekipman","Teknoloji","Doğa","Diğer","Moblar"};
     static const char *sub[][5]={{"Tümü"},{"Tümü","Taş","Ahşap","Dekor","Metal"},
         {"Tümü","Aletler","Zırh"},{"Tümü","Mekanik","Sıvılar","Üretim","Taşıma"},
-        {"Tümü","Cevher","Bitkiler","Arazi"},{"Tümü","Malzeme","Yiyecek"}};
+        {"Tümü","Cevher","Bitkiler","Arazi"},{"Tümü","Malzeme","Yiyecek"},{"Tümü","Yaratıklar","Hayvanlar"}};
     Inventory *a=&g->inventory;
     Items *bag=&g->items;
     const BlockFactory *f=&g->terrain.blocks;
@@ -336,14 +343,14 @@ static void CatalogGrid(RelayGame *g,bool draw,bool right)
             Label("Sağ tık   Tam yığın al",22,504,16,dim);
         }
     }
-    for(int i=0;i<6;i++){
-        float x=368+102*i;
-        bool on=i==a->category,hot=Over(x,69,99,48);
+    for(int i=0;i<7;i++){
+        float x=368+87*i;
+        bool on=i==a->category,hot=Over(x,69,85,48);
         if(draw){
-            Rect(x,69,99,48,on?active:hot?over:idle);
-            CategoryIcon(i,x+18,93);
-            Label(tabs[i],x+34,83,15,on?paper:dim);
-            if(on) Rect(x,115,99,2,gold);
+            Rect(x,69,85,48,on?active:hot?over:idle);
+            CategoryIcon(i,x+15,93);
+            Label(tabs[i],x+29,84,13,on?paper:dim);
+            if(on) Rect(x,115,85,2,gold);
         }else if(hot){
             a->category=i;
             a->filter=a->page=0;
@@ -474,7 +481,7 @@ void UpdateInventory(RelayGame *g)
         a->page-=(int)GetMouseWheelMove();
         if(IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_PAGE_DOWN)) a->page++;
         if(IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_PAGE_UP)) a->page--;
-        for(int i=0;i<6;i++) if(IsKeyPressed(KEY_ONE+i)){
+        for(int i=0;i<7;i++) if(IsKeyPressed(KEY_ONE+i)){
             a->category=i; a->filter=a->page=0;
         }
     }

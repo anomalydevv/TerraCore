@@ -33,6 +33,14 @@ Gece zombi ve vampirler yaratıcı modda da görünür. Bu modda saldırmazlar. 
 
 **Yapı tezgâhı** — Çalışma masasında üst sıranın iki köşesine birer demir külçesi, tam ortaya bir çalışma masası koy. Üzerinde testere, çekiç ve çiviler bulunan tezgâhı sağ tıkla aç.
 
+**Yumurtalar** — Yaratıcı modda Tab → Moblar (7) sekmesini aç. Zombi, vampir, inek, domuz, koyun veya tavşan yumurtasını seçip üzerinde iki blok boşluk olan kuru zemine sağ tıkla. Aynı anda yumurtayla 16 düşman ve 16 hayvan çağırabilirsin. Bu canlılar uzaklaşınca kaybolabilir. Çağrılan düşmanlar gündüz de kalır. Yaratıcı modda seni hedef almazlar. Hayatta kalma modunda seni görürlerse yaklaşırlar. Görüşü kaybettiklerinde iki saniyeye kadar son gördükleri yere yönelirler.
+
+**Zaman ve TNT** — Tam gün ve gece döngüsü 9 dakika sürer. TNT yakındaki oyuncuyu ve serbest eşyaları savurur. Mesafe arttıkça kamera daha az sarsılır. Taş ve metal, toprağa göre patlamaya daha dayanıklıdır.
+
+**Depot** — Tab → Teknoloji → Taşıma bölümünde bulunur. Üretmek için üst sıraya üç demir külçesi, ortaya bir tahta ve alt sıraya üç tahta koy. Elde eşya varken masaya sağ tıklayıp bırak, boş elle sağ tıklayıp al. Pres elindeyken masanın üst yüzüne sağ tıkla. Oyun bir blok boşluk bırakır. Presi motor veya mille çalıştırarak bakır ve demir külçelerini levhaya çevirebilirsin.
+
+**Bant bağlantıları** — Depot’u bandın çıkışına aynı yükseklikte koy. Masa doluyken sıradaki eşya bantta bekler. Sandığa aktarmak için huniyle bandın üstüne sağ tıkla. Huninin hemen arkasına, huniyle aynı yükseklikte bir sandık koy. Sandık önceden yerleştirilmişse huni bağlantıyı kendisi bulur.
+
 **Gece dövüşü** — Enter ile sohbeti aç. Hayatta kalmak için `!mode 0`, geceyi denemek için `!gece`, gündüze dönmek için `!gunduz` yaz. Gece açık arazide en fazla bir zombi ve bir vampir yaklaşır. Kılıçla sol tıkla, birer saniye içinde üç kez isabet ettir. Üçüncü vuruş düşmanı geri iter. Yüzünü düşmana dönüp sağ tuşu basılı tutarsan daha az hasar alırsın. Sarı saldırı göstergesi dolmadan hemen önce savunmaya geçersen ilk 0,2 saniyede darbeyi savuşturup düşmanı sersemletebilirsin.
 
 **Balık ve ateş** — Balığa vur, düşen çiğ balığı al ve yakıtlı fırında pişir. Pişmiş balığı seçip sağ tıkla. Tokluk 38 puan artar. Tokluk en az %96 iken yanmıyorsan ve yeni hasar almadıysan saniyede 1,4 can puanı yenilersin. Lavda hareket yavaşlar. Çıktıktan sonra yanma 2,65 saniyeye kadar sürer. Suya girerek hemen sönebilirsin.

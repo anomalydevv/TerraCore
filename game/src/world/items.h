@@ -6,7 +6,7 @@ typedef struct {
     Stack stack;
     Vector3 pos,velocity;
     float age,pickupDelay;
-    bool sleeping,onBelt;
+    bool sleeping,onBelt,onDepot;
 } Drop;
 typedef struct { Vector3 offset; int id; } TreePart;
 typedef struct {

@@ -11,6 +11,7 @@ typedef struct {
     Vector3 position;
     const Terrain *terrain;
     float verticalSpeed;
+    Vector2 knockback;
     float climb, punch, guard;
     bool leftLead;
     int carried,armor[4];

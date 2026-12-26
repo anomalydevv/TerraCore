@@ -41,6 +41,8 @@ MachinePlan PlanMachine(const Items *it,const Terrain *t,const Player *p,BlockPo
     Vector3 normal={adjacent.x-anchor.x,adjacent.y-anchor.y,adjacent.z-anchor.z};
     int face=Dominant(normal),axis=Dominant(look);
     BlockPos pos=adjacent;
+    bool overDepot=role==PRESS && base->role==DEPOT && normal.y==1;
+    if(overDepot) pos.y++;
     if(role==CRANK) axis=face;
     if(IsMachine(base->role) && role!=SHAFT) axis=base->axis%3;
     if(IsCog(role) && IsCog(base->role)){
@@ -83,7 +85,7 @@ MachinePlan PlanMachine(const Items *it,const Terrain *t,const Player *p,BlockPo
     }
     if(role==SHAFT && base->role==SAW) axis=base->axis%3;
     if(role==SHAFT && (base->role==STEAM_HEAD || base->role==MOTOR || base->role==HEATER)) axis=base->axis;
-    bool ok=CanPlace(it,t,p,pos.x,pos.y,pos.z);
+    bool ok=CanPlace(it,t,p,pos.x,pos.y,pos.z) && (!overDepot || PressBed(t,pos));
     if(role==CRANK){
         if(face!=axis) ok=false;
         if(Coord(adjacent,axis)<Coord(anchor,axis)) axis+=3;
@@ -477,7 +479,7 @@ static Vector3 BedPoint(BlockPos p)
 
 static BlockPos AboveDrop(const Drop *d)
 {
-    return (BlockPos){floorf(d->pos.x/BLOCK),floorf(d->pos.y/BLOCK)+1,floorf(d->pos.z/BLOCK)};
+    return (BlockPos){floorf(d->pos.x/BLOCK),floorf(d->pos.y/BLOCK)+(d->onDepot?2:1),floorf(d->pos.z/BLOCK)};
 }
 
 static bool OnBed(const Drop *d,BlockPos p)
@@ -575,7 +577,10 @@ static void StepPresses(Machines *m,const Terrain *t,Player *player,Items *items
         if(a->role!=PRESS || !a->strikes || a->edit->state || !PressBed(t,a->pos)) continue;
         int sheet=t->blocks.id[recipe==1?COPPER_PLATE:IRON_PLATE];
         while(a->strikes && d->stack.count){
-            if(!PutOnBed(items,a->pos,sheet)){
+            if(d->onDepot){
+                d->stack.id=sheet;
+                d->age=0;
+            }else if(!PutOnBed(items,a->pos,sheet)){
                 // A one-item stack can be replaced even when every slot is used.
                 if(d->stack.count!=1) break;
                 d->stack.id=sheet;
@@ -685,8 +690,10 @@ static Vector3 BeltTop(BlockPos p)
 
 bool FeedBelt(const Machine *a,Items *it,bool creative)
 {
-    if(!Conveyor(a)) return false;
+    bool depot=a && a->role==DEPOT;
+    if(!depot && !Conveyor(a)) return false;
     Vector3 center=BeltTop(a->pos);
+    if(depot) center.y=(a->pos.y+DEPOT_HEIGHT)*BLOCK+.08f;
     Stack *hand=&it->slots[it->selected];
     for(int i=0;i<it->used;i++){
         Drop *d=&it->drops[i];
@@ -698,7 +705,7 @@ bool FeedBelt(const Machine *a,Items *it,bool creative)
         return true;
     }
     if(!hand->count || it->used==DROP_LIMIT) return true;
-    it->drops[it->used++]=(Drop){.pos=center,.stack={hand->id,1},.sleeping=true,.onBelt=true};
+    it->drops[it->used++]=(Drop){.pos=center,.stack={hand->id,1},.sleeping=true,.onBelt=true,.onDepot=depot};
     if(!creative && !--hand->count) hand->id=0;
     return true;
 }
@@ -766,6 +773,12 @@ static void StepConveyors(Machines *m,const Terrain *t,Items *it,float dt)
         Drop *d=it->drops+i;
         BlockPos p={floorf(d->pos.x/BLOCK),floorf((d->pos.y-.08f)/BLOCK+.5f)-1,floorf(d->pos.z/BLOCK)};
         const Machine *a=MachineAt(m,p);
+        if(a && a->role==DEPOT && d->sleeping){
+            d->onDepot=d->onBelt=true;
+            d->pos.y=(p.y+DEPOT_HEIGHT)*BLOCK+.08f;
+            continue;
+        }
+        d->onDepot=false;
         if(!Conveyor(a)){
             if(d->onBelt) d->onBelt=d->sleeping=false;
             continue;
@@ -798,6 +811,18 @@ static void StepConveyors(Machines *m,const Terrain *t,Items *it,float dt)
                 continue;
             }
             if(At(t,Offset(next,1,1))->role) continue;
+            if(At(t,next)->role==DEPOT){
+                Vector3 top=BeltTop(next);
+                top.y=(next.y+DEPOT_HEIGHT)*BLOCK+.08f;
+                bool busy=false;
+                for(int j=0;j<it->used;j++)
+                    if(j!=i && Vector3DistanceSqr(top,it->drops[j].pos)<.085f) busy=true;
+                if(!busy){
+                    d->pos=top;
+                    d->onDepot=true;
+                }else *along=mid+sign*.24f*BLOCK;
+                continue;
+            }
             *along=mid+sign*.70f*BLOCK;
             d->sleeping=d->onBelt=false;
             d->pos.y=(p.y+1)*BLOCK+.085f;
@@ -820,7 +845,7 @@ void StepMachines(Machines *m,Terrain *t,Player *p,Items *items,Acoustics *audio
     if(changed && !Reindex(m,t)){ FreeMachines(m); return; }
     if(!m->count){
         for(int i=0;i<items->used;i++) if(items->drops[i].onBelt)
-            items->drops[i].onBelt=items->drops[i].sleeping=false;
+            items->drops[i].onDepot=items->drops[i].onBelt=items->drops[i].sleeping=false;
         return;
     }
     int driver=crank?Find(m,*crank):-1;

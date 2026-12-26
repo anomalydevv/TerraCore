@@ -300,7 +300,7 @@ int main(void)
     for(int i=1;i<256;i++) if(CatalogItem(f,i)) entries++;
     CHECK(CatalogItem(f,f->id[IRON_BLOCK]) && CatalogItem(f,f->id[TITANIUM_BLOCK]));
     CHECK(CatalogItem(f,f->id[RAW_FISH]) && CatalogItem(f,f->id[COOKED_FISH]));
-    CHECK(entries==128 && CatalogItem(f,f->id[HEATER]) && !CatalogItem(f,MachineId(f,HEATER,2)) && CatalogItem(f,f->id[BOILER]) && CatalogItem(f,f->id[STEAM_ENGINE]) && !CatalogItem(f,f->id[STEAM_HEAD]) && CatalogItem(f,f->id[GLOWCAP]) && CatalogItem(f,f->id[STALAGMITE]) && CatalogItem(f,f->id[PUMP]) && CatalogItem(f,f->id[IRON_PLATE]) && CatalogItem(f,47) && CatalogItem(f,f->id[WATER_BUCKET]));
+    CHECK(entries==135 && CatalogItem(f,f->id[DEPOT]) && CatalogItem(f,f->id[RABBIT_EGG]) && CatalogItem(f,f->id[HEATER]) && !CatalogItem(f,MachineId(f,HEATER,2)) && CatalogItem(f,f->id[BOILER]) && CatalogItem(f,f->id[STEAM_ENGINE]) && !CatalogItem(f,f->id[STEAM_HEAD]) && CatalogItem(f,f->id[GLOWCAP]) && CatalogItem(f,f->id[STALAGMITE]) && CatalogItem(f,f->id[PUMP]) && CatalogItem(f,f->id[IRON_PLATE]) && CatalogItem(f,47) && CatalogItem(f,f->id[WATER_BUCKET]));
     CHECK(!CatalogItem(f,0) && !CatalogItem(f,f->id[BED_HEAD]) && !CatalogItem(f,MachineId(f,SHAFT,1)));
     CHECK(UseBucketMode(&pail,pool,18,5,18,true) && pail.slots[0].id==f->id[BUCKET]);
     pail.slots[0].id=f->id[WATER_BUCKET];

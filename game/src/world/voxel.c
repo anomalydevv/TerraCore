@@ -428,6 +428,7 @@ bool Occupied(const Terrain *t,Vector3 p,float r,float height)
         if(!id) continue;
         int role=t->blocks.byId[id].role;
         if(role==SAPLING || role==LAVA || CavePart(role) || role==TORCH || role==KELP) continue;
+        if(role==DEPOT && p.y+eps>=(y+DEPOT_HEIGHT)*BLOCK) continue;
         if(IsDoor(role)){
             Change *base=CellEdit(t,x,y-(role==DOOR_TOP),z);
             if(base && base->state>0) continue;

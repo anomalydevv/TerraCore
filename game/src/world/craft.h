@@ -2,7 +2,7 @@
 #include "world/items.h"
 
 enum { STICK=9, SHOVEL, PICK, SWORD, ROCK_SHOVEL, ROCK_PICK, ROCK_SWORD,
-       HELMET, VEST, LEGS, BOOTS, RECIPE_COUNT=67 };
+       HELMET, VEST, LEGS, BOOTS, RECIPE_COUNT=68 };
 typedef struct {
     int output,amount;
     bool bench;

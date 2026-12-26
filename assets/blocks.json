@@ -101,5 +101,12 @@
   {"id": 141, "role": "rawFish", "name": "Çiğ balık", "texture": "iron", "breakSeconds": 0.1, "itemOnly": 1},
   {"id": 142, "role": "cookedFish", "name": "Pişmiş balık", "texture": "gold", "breakSeconds": 0.1, "itemOnly": 1},
   {"id": 143, "role": "sapling", "name": "Çam fidanı", "texture": "pine", "breakSeconds": 0.2, "flammable": 1},
-  {"id": 144, "role": "saw", "name": "Mekanik testere", "texture": "iron", "breakSeconds": 1.2}
+  {"id": 144, "role": "saw", "name": "Mekanik testere", "texture": "iron", "breakSeconds": 1.2},
+  {"id": 153, "role": "depot", "name": "Depot", "texture": "iron", "breakSeconds": 0.8},
+  {"id": 154, "role": "zombieEgg", "name": "Zombi Yumurtası", "texture": "iron", "breakSeconds": 0.8, "itemOnly": 1},
+  {"id": 155, "role": "vampireEgg", "name": "Vampir Yumurtası", "texture": "iron", "breakSeconds": 0.8, "itemOnly": 1},
+  {"id": 156, "role": "cowEgg", "name": "İnek Yumurtası", "texture": "iron", "breakSeconds": 0.8, "itemOnly": 1},
+  {"id": 157, "role": "pigEgg", "name": "Domuz Yumurtası", "texture": "iron", "breakSeconds": 0.8, "itemOnly": 1},
+  {"id": 158, "role": "sheepEgg", "name": "Koyun Yumurtası", "texture": "iron", "breakSeconds": 0.8, "itemOnly": 1},
+  {"id": 159, "role": "rabbitEgg", "name": "Tavşan Yumurtası", "texture": "iron", "breakSeconds": 0.8, "itemOnly": 1}
 ]

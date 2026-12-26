@@ -291,6 +291,12 @@ void RelayDraw(RelayGame *game)
     }
     ClearBackground((Color){40, 45, 67, 255});
     Camera3D camera=GameCamera(game);
+    float shake=game->mining.fire.shake;
+    if(shake>0){
+        float phase=(float)fmod(GetTime(),100);
+        camera.target=Vector3Add(camera.target,Vector3Scale((Vector3){sinf(87*phase),cosf(113*phase),sinf(59*phase)},
+            .043f*shake*shake*Vector3Distance(camera.position,camera.target)));
+    }
     bool underwater=Submerged(&game->terrain,camera.position);
     float immersion=underwater?1.f:0.f;
     float seconds=fmod(GetTime(),4096);

@@ -109,7 +109,7 @@ void ResetLife(Life *l,const Terrain *t)
     memset(l->animals,0,sizeof l->animals);
     memset(l->shoals,0,sizeof l->shoals);
     Survey(&l->pasture,t);
-    for(int i=0;i<HERD;i++) Populate(l,t,t->spawn,i);
+    for(int i=0;i<NATURAL_HERD;i++) Populate(l,t,t->spawn,i);
     Player start={.terrain=t,.position=t->spawn};
     StepFish(l,&start,Vector3Zero(),0);
     l->daylight=Clamp(.5f+2.6f*sinf(2*PI*l->clock),0,1);
@@ -168,7 +168,7 @@ void StepLife(Life *l,const Player *p,Vector3 shift,float dt)
     if(l->sleep>0){
         if(l->sleep>1 && l->sleep-dt<=1) l->clock=.065f;
         l->sleep=fmaxf(0,l->sleep-dt);
-    }else l->clock=Wrap(l->clock+dt/480,0,1);
+    }else l->clock=Wrap(l->clock+dt/540,0,1);
     l->daylight=Clamp(.5f+2.6f*sinf(2*PI*l->clock),0,1);
     l->voice-=dt; l->attack-=dt;
     StepAcoustics(&l->audio,l->ambience,p,l->daylight,dt);
@@ -188,7 +188,8 @@ void StepLife(Life *l,const Player *p,Vector3 shift,float dt)
         if(a->rest>0){a->rest-=dt;continue;}
         float dist=Vector3Distance(p->position,a->pos);
         if(a->hp<=0 || hypotf(p->position.x-a->pos.x,p->position.z-a->pos.z)>35 || Submerged(p->terrain,a->pos)){
-            if(!l->pasture.stale) Populate(l,p->terrain,p->position,i);
+            if(i>=NATURAL_HERD) a->hp=0;
+            else if(!l->pasture.stale) Populate(l,p->terrain,p->position,i);
             continue;
         }
         if(dist<best && Rand()<.23f){nearest=i;best=dist;}

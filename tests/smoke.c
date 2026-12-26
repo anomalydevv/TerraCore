@@ -555,6 +555,8 @@ int RunSmokeTests(RelayGame *game)
     game->inventory.grid[0]=(Stack){0};
     game->items.builder=false;
     CHECK(Capture(game,"creative"));
+    game->inventory.category=6;
+    CHECK(Capture(game,"mob-eggs"));
     game->inventory.category=3;
     game->inventory.filter=1;
     CHECK(Capture(game,"mechanical"));
@@ -868,6 +870,7 @@ int RunSmokeTests(RelayGame *game)
     CHECK(SetBlock(&game->landscape,&game->terrain,sx+1,sy+1,sz-3,tnt));
     CHECK(Ignite(&game->mining.fire,&game->terrain,sx,sy+1,sz-3));
     StepFire(game,3.f);
+    CHECK(game->mining.fire.shake>0);
     CHECK(IsBurning(&game->mining.fire,&game->terrain,sx+1,sy+1,sz-3));
     StepFire(game,2.9f);
     CHECK(BlockAt(&game->terrain,sx+1,sy+1,sz-3)==tnt);

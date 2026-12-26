@@ -9,7 +9,7 @@ typedef struct {
     Fire slots[FIRE_LIMIT];
     Texture2D sprite,noise;
     Shader flame;
-    float flash;
+    float flash,shake;
 } FireSystem;
 
 Texture2D FlameNoise(void);

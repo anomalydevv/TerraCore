@@ -192,6 +192,18 @@ bool PlaceOriented(Items *it,Landscape *s,Terrain *t,const Player *p,int x,int y
         if(pair) SetBlock(s,t,x+plan.dx,y,z+plan.dz,AIR);
         return false;
     }
+    if(role==CHEST){
+        for(int a=0;a<4;a++){
+            int u=x+(a==1)-(a==3),w=z+(a==0)-(a==2);
+            int under=t->blocks.byId[BlockAt(t,u,y-1,w)].role;
+            Change *funnel=CellEdit(t,u,y,w);
+            if(!funnel || t->blocks.byId[funnel->id].role!=FUNNEL || (under!=BELT && under!=SHAFT)) continue;
+            int old=t->blocks.byId[funnel->id].axis;
+            if(t->blocks.byId[BlockAt(t,u-(old==1)+(old==3),y,w-(old==0)+(old==2))].role==CHEST) continue;
+            funnel->id=t->cells[u][w][y]=OrientedId(&t->blocks,FUNNEL,a);
+            t->revision++;
+        }
+    }
     if(Decorative(role)){
         Change *part=CellEdit(t,x,y,z);
         if(part) part->state=((int)roundf(-p->yaw/(PI*.5f))+4)&3;
@@ -381,6 +393,20 @@ void FurnitureOutline(Vector3 center,Footprint plan)
 
 void DrawItemBlock(const Landscape *s,const BlockDef *b,Vector3 center,Quaternion rotation,float half,int batch)
 {
+    if(IsEgg(b->role)){
+        static const Color shell[]={{93,152,81,255},{76,46,98,255},{122,81,51,255},{251,159,152,255},{224,220,193,255},{177,135,90,255}};
+        int kind=b->role-ZOMBIE_EGG;
+        for(int i=0;i<7;i++){
+            float y=(i-3)*.24f,w=1.32f*sqrtf(1-y*y*1.4f)*(1-.19f*y);
+            DrawCube(Vector3Add(center,(Vector3){0,y*half,0}),w*half,.25f*half,w*half,shell[kind]);
+        }
+        for(int i=0;i<6;i++){
+            float a=i*PI/3;
+            DrawCube(Vector3Add(center,Vector3Scale((Vector3){.62f*cosf(a),i%2?.24f:-.24f,.62f*sinf(a)},half)),
+                .29f*half,.26f*half,.29f*half,kind==1?RED:kind==4?DARKGRAY:RAYWHITE);
+        }
+        return;
+    }
     if(b->role==SAPLING || b->role==TORCH || Decorative(b->role) || CavePart(b->role) || IsMachine(b->role) || IsFixture(b->role) || b->role==WRENCH || b->role==KELP || b->role==DRIED_KELP || b->role==FURNACE || b->role==COPPER_PLATE || b->role==IRON_PLATE){
         DrawMachineItem(s,b->role,center,rotation,half);
         return;

@@ -97,6 +97,9 @@ static void Detonate(RelayGame *g,Fire *f)
         int u=x+a,v=f->y+b,w=z+c;
         int id=BlockAt(t,u,v,w),r=t->blocks.byId[id].role;
         if(!id || v<=0 || a*a+b*b+c*c>16) continue;
+        float radius=(r==IRON_BLOCK || r==TITANIUM_BLOCK)?1.6f:
+                     (r==STONE || r==MASONRY || r==ASHLAR)?2.95f:4.f;
+        if(a*a+b*b+c*c>radius*radius) continue;
         // Paired furniture and storage keep their contents and both halves.
         if(SteamPart(r) || IsTable(r) || IsBed(r) || IsFixture(r) || r==KELP || r==FURNACE || (r==SHAFT && CellEdit(t,u,v,w) && CellEdit(t,u,v,w)->state)) continue;
         if(r==TNT && (a || b || c)){
@@ -106,10 +109,26 @@ static void Detonate(RelayGame *g,Fire *f)
         EditBlock(&g->landscape,t,u,v,w,AIR);
     }
     if(f->y==0) EditBlock(&g->landscape,t,x,0,z,AIR);
-    for(int i=0;i<g->items.used;i++) g->items.drops[i].sleeping=false;
+    for(int i=0;i<g->items.used;i++){
+        Drop *d=g->items.drops+i;
+        Vector3 away=Vector3Subtract(d->pos,center);
+        float strength=Clamp(1-Vector3Length(away)/4,0,1);
+        if(!strength || d->onBelt) continue;
+        d->sleeping=false;
+        d->velocity=Vector3Scale(Vector3Normalize(away),strength*5);
+        d->velocity.y=fmaxf(0,d->velocity.y)+strength*3;
+    }
     float distance=Vector3Distance(g->player.position,center);
     float intensity=Clamp(1-distance/5.f,0,1);
+    s->shake=fmaxf(s->shake,Clamp(1-distance/9,0,1));
     s->flash=fmaxf(s->flash,intensity);
+    Vector3 away=Vector3Subtract(g->player.position,center);
+    if(intensity>0 && !g->player.flying){
+        Vector2 push=Vector2Scale(Vector2Normalize((Vector2){away.x,away.z}),7*intensity);
+        g->player.knockback=push;
+        g->player.verticalSpeed=fmaxf(g->player.verticalSpeed,4.6f*intensity);
+        g->player.grounded=false;
+    }
     if(!g->player.creative) g->player.health=fmaxf(.01f,g->player.health-.65f*intensity);
     Emit(&g->life.audio,&g->player,EXPLOSION,center,.83f,1);
 }
@@ -119,6 +138,7 @@ void StepFire(RelayGame *g,float dt)
     FireSystem *s=&g->mining.fire;
     Terrain *t=&g->terrain;
     s->flash=fmaxf(0,s->flash-dt*4);
+    s->shake=fmaxf(0,s->shake-dt*1.65f);
     bool changed=false;
     // Advance before spawning secondary fuses so all get three full seconds.
     for(int i=0;i<FIRE_LIMIT;i++) if(s->slots[i].stage) s->slots[i].age+=dt;
