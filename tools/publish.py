@@ -18,9 +18,9 @@ EXE = ROOT / "TerraCore.exe"
 ARCHIVE = OUT / "TerraCore-Windows.zip"
 NOTES = OUT / "release.md"
 CACHE = ROOT / "work/terracore-publish"
-SOURCES = ("app", "game", "engine", "assets", "tests", "tools")
+SOURCES = ("app", "game", "engine", "assets", "tests", "tools", "docs/screenshots")
 EXT = {".c", ".h", ".py", ".fs", ".vs", ".glb", ".blend", ".png", ".bin", ".wav", ".json"}
-BASE = ["CMakeLists.txt", ".gitignore", "README.md", "SURUM.md", "run.bat", "run-valley.bat", "GitHub-Guncelle.bat"]
+BASE = [".mailmap", "CMakeLists.txt", ".gitignore", "README.md", "SURUM.md", "run.bat", "run-valley.bat", "GitHub-Guncelle.bat"]
 
 
 def run(*args, cwd=ROOT, capture=False):
@@ -61,7 +61,7 @@ def prepare():
         shutil.copyfile(ROOT / name, dest)
     previous = set(git("ls-files").splitlines())
     for name in previous.difference(names):
-        if name.split("/")[0] in SOURCES and (CACHE / name).is_file():
+        if any(name.startswith(folder + "/") for folder in SOURCES) and (CACHE / name).is_file():
             (CACHE / name).unlink()
     git("add", "-A", "--", *BASE, *SOURCES)
     if set(git("ls-files").splitlines()) != set(names):
@@ -121,7 +121,10 @@ def publish(tree, tag):
             has_head = True
         git("merge-base", "--is-ancestor", remote, "HEAD")
     if not has_head or git("rev-parse", "HEAD^{tree}") != tree:
-        git("-c","user.name=TerraCore","-c","user.email=terracore@users.noreply.github.com",
+        account = json.loads(run("gh", "api", "user", capture=True))
+        login = account["login"]
+        email = f"{account['id']}+{login}@users.noreply.github.com"
+        git("-c", f"user.name={login}", "-c", f"user.email={email}",
             "commit", "-m", "TerraCore " + tag)
     head = git("rev-parse", "HEAD")
     git("push", URL, "HEAD:refs/heads/main")

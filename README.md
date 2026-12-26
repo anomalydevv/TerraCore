@@ -1,5 +1,13 @@
 # TerraCore
 
+## Oyun içi görüntüler
+
+| Vadi | Şelale |
+| --- | --- |
+| ![Çam ormanı ile kumluk alan arasındaki nehir](docs/screenshots/valley.png) | ![Kayalıkların üzerinden dökülen şelale](docs/screenshots/waterfall.png) |
+| **Atölye** | **Mekanik testere** |
+| ![Atölyedeki sandık ve taşıma bandı](docs/screenshots/workshop.png) | ![Mil bağlantılı mekanik testere ve dikey bıçak](docs/screenshots/sawmill.png) |
+
 ## Windows sürümü
 
 GitHub Releases bölümünden TerraCore-Windows.zip dosyasını indir, tamamını çıkar ve run.bat ile aç. Tek başına TerraCore.exe kullanıyorsan aynı sürümün assets klasörü yanında olmalı.
