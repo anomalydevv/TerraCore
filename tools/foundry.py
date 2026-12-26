@@ -3,15 +3,16 @@ from math import pi,cos,sin
 from mathutils import Vector
 bpy.ops.wm.read_factory_settings(use_empty=True)
 root=os.path.dirname(os.path.dirname(__file__))
-out=os.path.join(root,'assets','forge')
+out=os.environ.get('RELAY_FORGE_OUT',os.path.join(root,'assets','forge'))
 os.makedirs(out,exist_ok=True)
 palette='181c26 343742 515462 777d87 b1bbc1 e0e1cc 713727 ae4f2f dc7540 ffaa66 95602a d99a42 ffd77a 175053 277878 50aba0 6c4434 965d39 c3854a ff4416 ff9626 ffe07a 38633a 81a848 7c8589 9ea3a5'.split()
+palette.extend('79ae50 3c7143 b3db62 633c89 352646 ad6ace f14b56 613829 e5d6af f69a98 bf555e ffb7aa fff5d9 c4b9a2 986444 d99e65 241e32'.split())
 mats=[]
 for i,h in enumerate(palette):
  m=bpy.data.materials.new('Enamel %02d'%i)
  m.diffuse_color=[(v/255)**2.2 for v in bytes.fromhex(h)]+[1]
  mats.append(m)
-atlas=bpy.data.images.load(os.path.join(out,'enamel.png'))
+atlas=bpy.data.images.load(os.path.join(root,'assets','forge','enamel.png'))
 atlas.pack()
 paint=bpy.data.materials.new('Workshop | 32 px')
 paint.use_nodes=True
@@ -50,7 +51,7 @@ def face(p,c,uv=None):
  F.append(tuple(range(k,k+len(p))));C.append(c)
 def end():
  mesh=bpy.data.meshes.new(part)
- if part.startswith(('Heater','Pump','Boiler','SteamFrame')):
+ if part.startswith(('Heater','Pump','Boiler','SteamFrame','Depot','Egg')):
   # Share corners in the editable Blender mesh. UV seams are per face.
   points={v:i for i,v in enumerate(dict.fromkeys(V))}
   mesh.from_pydata(list(points),[],[tuple(points[V[i]] for i in poly) for poly in F])
@@ -944,6 +945,78 @@ for d in S:
   a=i*pi/3
   disc(9*cos(a),9*sin(a),d*.67,1,.25,black,n=6)
 end()
+# Low press table. Surface at +6.4/32 matches DEPOT_HEIGHT in blocks.h.
+start('Depot',14,0,.5)
+def plate(rings,cap,cut=.16):
+ turned(0,0,0,rings,(cast,cap),cut=cut,up=True)
+plate([(-16,13),(-15,14,iron),(-13,14,cast),(-12,13,steel)],iron)
+plate([(-12,11),(-11,12,bronze),(-10,12,brass),(-9,11,bronze),(-1,11,patina),(0,12,enamel)],iron)
+for s in S:
+ for t in S:
+  x,z=s*10,t*10
+  turned(x,0,z,[(-12,2.3),(-10,2.3,cast),(-9,1.8,brass),(-2,1.8,copper),(-1,2.3,bright),(0,2.3,cast)],(iron,iron),cut=.24,up=True)
+ # Recessed vent covers and inset brass maker plates.
+ box(0,-5.3,s*11.2,12,6.4,.6,iron)
+ box(0,-5.3,s*11.6,10,5,.35,cast)
+ for i in (-1,0,1):box(0,-5.3+1.4*i,s*11.95,8,.65,.5,bronze)
+ box(s*11.2,-5.3,0,.7,5.8,11,bronze)
+ box(s*11.65,-5.3,0,.4,4.3,9,black)
+ for i in (-1,0,1):box(s*12,-5.3,i*2,.4,2.8,.9,brass)
+plate([(-1,13),(0,15,steel),(1,15,black),(1.6,15.8,bronze),(3.8,15.8,brass),(4.6,15,bright)],bronze)
+plate([(4.6,14.1),(5.2,14.1,cast),(5.8,13.5,iron)],iron)
+plate([(5.8,11.2),(6.4,10.6,steel)],satin,.22)
+for s in S:
+ for t in S:
+  x,z=12*s,12*t
+  disc(x,4.85,z,1.48,.55,black,n=8,up=True)
+  disc(x,5.32,z,1.05,.55,steel,n=6,up=True)
+ for i in (-1,0,1):
+  box(i*2.4,5.91,s*12.6,1.35,.23,1.25,brass)
+  box(s*12.6,5.91,i*2.4,1.25,.23,1.35,brass)
+end()
+
+# Faceted eggs with a continuous shell, asymmetric spots and species silhouettes.
+for k,(name,base,spot,accent) in enumerate([
+ ('Zombie',26,27,28),('Vampire',29,30,31),('Cow',38,33,34),
+ ('Pig',35,36,37),('Sheep',38,39,34),('Rabbit',40,41,37)]):
+ start('Egg'+name,12.25+k*.71,-1.25,.42)
+ rings=[(-12,4),(-10,7.5),(-6,9.5),(-1,10),(4,9),(8,7),(11,4.5),(12,2.4)]
+ path=outline(n=12)
+ for j,(y,r) in enumerate(rings):
+  row=[(u*r,y,v*r) for u,v in path]
+  if not j:face(row,spot,[(.5,.5)]*len(row))
+  else:
+   for i in range(12):
+    m=(i+1)%12
+    patch=(i+2*j+3*k)%9 in (0,1) or (j in (2,5) and (i+k)%5==0)
+    color=spot if patch and (i not in (1,2,3) or j in (1,6,7)) else base
+    face([prev[i],row[i],row[m],prev[m]],color)
+  prev=row
+ face(row[::-1],base,[(.5,.5)]*len(row))
+ for d in S:
+  if k==1:
+   profile([(d*4,7),(d*10,13),(d*9,4)][::-d],0,3,30,29)
+   box(d*2,-4.5,9.7,1.6,3,1.4,38)
+  if k==2:
+   box(d*7,8,0,3,5,3,34)
+   box(d*8.3,10,0,3,2,3,38)
+  if k in (2,3,4):box(d*8,6,0,4.5,3.4,4,spot if k!=4 else 33)
+  if k==5:
+   box(d*3.9,12,0,4.8,11,4,base)
+   box(d*3.9,13,2.1,2.6,7,.6,accent)
+  if k==4:box(d*3,7,4,6,5,6,38)
+ if k==4:box(0,-1,8.3,12,10,3.6,33)
+ for d in S:
+  box(d*3.7,1,9.4,2.6,3,2.2,32 if k==1 else 42)
+  box(d*3.7-.5,1.8,10.6,.95,.95,.4,38)
+ if k in (2,3):
+  box(0,-3.8,9.8,9,4.8,3,35 if k==2 else 37)
+  for d in S:box(d*2,-3.8,11.5,1.35,2,.6,33 if k==2 else 36)
+ elif k==0:
+  box(0,-4,9.5,7,1.8,1.4,27)
+  box(-1.8,-4,10.25,1.5,1.5,.4,34)
+ elif k in (4,5):box(0,-2.7,10.2,3,2,1.4,37)
+ end()
 # Complete the assembled preview with linked copies. The game draws only
 # exposed plates and omits internal faces when multiple boilers join.
 for name,angle in (('BoilerWall',pi/2),('BoilerWall',pi),('BoilerWall',-pi/2),('BoilerCap',pi)):
@@ -958,7 +1031,7 @@ for name in ('Press','Cog','LargeCog','Wheel','LargeWheel','Pump'):
  bpy.context.collection.objects.link(drive)
 # Keep linked display copies in the same editable group as their source.
 for label,prefixes in [('01 | Buhar motoru ve kazan',('SteamFrame','Boiler','Conrod','Flywheel','Crosshead')),
-                       ('02 | Su pompası',('Pump',))]:
+                       ('02 | Su pompası',('Pump',)),('03 | Depot',('Depot',)),('04 | Yumurtalar',('Egg',))]:
  group=bpy.data.collections.new(label)
  bpy.context.scene.collection.children.link(group)
  for ob in list(bpy.context.collection.objects):

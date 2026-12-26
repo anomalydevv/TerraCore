@@ -393,21 +393,7 @@ void FurnitureOutline(Vector3 center,Footprint plan)
 
 void DrawItemBlock(const Landscape *s,const BlockDef *b,Vector3 center,Quaternion rotation,float half,int batch)
 {
-    if(IsEgg(b->role)){
-        static const Color shell[]={{93,152,81,255},{76,46,98,255},{122,81,51,255},{251,159,152,255},{224,220,193,255},{177,135,90,255}};
-        int kind=b->role-ZOMBIE_EGG;
-        for(int i=0;i<7;i++){
-            float y=(i-3)*.24f,w=1.32f*sqrtf(1-y*y*1.4f)*(1-.19f*y);
-            DrawCube(Vector3Add(center,(Vector3){0,y*half,0}),w*half,.25f*half,w*half,shell[kind]);
-        }
-        for(int i=0;i<6;i++){
-            float a=i*PI/3;
-            DrawCube(Vector3Add(center,Vector3Scale((Vector3){.62f*cosf(a),i%2?.24f:-.24f,.62f*sinf(a)},half)),
-                .29f*half,.26f*half,.29f*half,kind==1?RED:kind==4?DARKGRAY:RAYWHITE);
-        }
-        return;
-    }
-    if(b->role==SAPLING || b->role==TORCH || Decorative(b->role) || CavePart(b->role) || IsMachine(b->role) || IsFixture(b->role) || b->role==WRENCH || b->role==KELP || b->role==DRIED_KELP || b->role==FURNACE || b->role==COPPER_PLATE || b->role==IRON_PLATE){
+    if(IsEgg(b->role) || b->role==SAPLING || b->role==TORCH || Decorative(b->role) || CavePart(b->role) || IsMachine(b->role) || IsFixture(b->role) || b->role==WRENCH || b->role==KELP || b->role==DRIED_KELP || b->role==FURNACE || b->role==COPPER_PLATE || b->role==IRON_PLATE){
         DrawMachineItem(s,b->role,center,rotation,half);
         return;
     }

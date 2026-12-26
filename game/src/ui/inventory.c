@@ -48,7 +48,7 @@ bool InitInventory(RelayGame *g)
         BeginTextureMode(s->icons[id]);
         ClearBackground(BLANK);
         BeginMode3D((Camera3D){{1.65f,1.65f,3},{0,0,0},{0,1,0},2.48f,CAMERA_ORTHOGRAPHIC});
-        Quaternion view=role==PIPE?QuaternionFromEuler(0,-PI/2,0):
+        Quaternion view=IsEgg(role)?QuaternionFromEuler(-.32f,.32f,0):role==PIPE?QuaternionFromEuler(0,-PI/2,0):
                         role==CRANK?QuaternionMultiply(QuaternionFromEuler(0,-.5f,0),QuaternionFromEuler(0,0,1.28f)):
                         role==MOTOR?QuaternionFromEuler(0,-.48f,0):
                         role==PRESS?QuaternionFromEuler(0,1.29f,0):QuaternionIdentity();

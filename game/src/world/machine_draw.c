@@ -10,7 +10,7 @@ enum { UNION_BODY, SOCKET_ARM, COPPER_SHEET, STEEL_SHEET, DYNAMO, SPINDLE,
        PUMP_ROTOR, PUMP_INLET, PUMP_OUTLET, PUMP_FEET, SPANNER, FROND, DRY_ROLL, LOOP, ROLLER, CANVAS, CLEATS, GATE, COFFER, LID,
        INTAKE, FLAPS, OUTLET, TANK_CAP, SPIRE, CRYSTALS, MUSHROOMS, CACTUS_MODEL, BENCH_MODEL, COLUMN_BASE, WOOD_BASE=COLUMN_BASE+10, BUG=WOOD_BASE+15, WING,
        BOILER_WALL, BOILER_CAP, STEAM_FRAME, FLYWHEEL, CONROD,
-       CROSSHEAD, TORCH_GRIP, TORCH_FLAME, HEATER_BODY, HEATER_PLATE, HEATER_AXLE, CACTUS_STEM, PINE_SHOOT, SAW_CASE, SAW_BLADE, PART_COUNT };
+       CROSSHEAD, TORCH_GRIP, TORCH_FLAME, HEATER_BODY, HEATER_PLATE, HEATER_AXLE, CACTUS_STEM, PINE_SHOOT, SAW_CASE, SAW_BLADE, DEPOT_MODEL, EGG_BASE, PART_COUNT=EGG_BASE+6 };
 bool LoadMachineModels(Landscape *s)
 {
     static const char *names[]={"Union","Socket","CopperSheet","SteelSheet","Dynamo","Spindle",
@@ -19,7 +19,7 @@ bool LoadMachineModels(Landscape *s)
                                 "PumpRotor","PumpInlet","PumpOutlet","PumpFeet","Spanner","Kelp","DryKelp","Loop","Roller","Canvas","Cleats","Gate",
                                 "Coffer","CofferLid","Intake","Flaps","Outlet","TankCap","Dripstone","Calcite","Glowcap","Cactus","BuildCrafter","Pillar00","Pillar01","Pillar02","Pillar03","Pillar04","Pillar05","Pillar06","Pillar07","Pillar08","Pillar09","Joinery00","Joinery01","Joinery02","Joinery03","Joinery04","Joinery05","Joinery06","Joinery07","Joinery08","Joinery09","Ashlar","StoneStairs","Balustrade","Plinth","Rosette","Firefly","Wing",
                                 "BoilerWall","BoilerCap","SteamFrame","Flywheel","Conrod",
-                                "Crosshead","TorchGrip","TorchFlame","HeaterBody","HeaterPlate","HeaterAxle","CactusStem","PineShoot","SawCase","SawBlade"};
+                                "Crosshead","TorchGrip","TorchFlame","HeaterBody","HeaterPlate","HeaterAxle","CactusStem","PineShoot","SawCase","SawBlade","Depot","EggZombie","EggVampire","EggCow","EggPig","EggSheep","EggRabbit"};
     _Static_assert(sizeof names/sizeof names[0]==PART_COUNT,"Foundry name count");
     _Static_assert(sizeof s->foundry / sizeof(Model)==PART_COUNT,"Foundry part count");
     int length=0;
@@ -71,7 +71,7 @@ static Color Tint(const Landscape *s,Vector3 pos)
     int id=BlockAt(t,pos.x/BLOCK,pos.y/BLOCK,pos.z/BLOCK);
     int role=t->blocks.byId[id].role;
     Vector3 light=ObjectTint(&s->light,pos);
-    if(role==ASHLAR || role==JOINERY5 || role==FURNACE || role==BOILER){
+    if(role==DEPOT || role==ASHLAR || role==JOINERY5 || role==FURNACE || role==BOILER){
         // A solid cell has no interior sample. Read only adjacent air.
         for(int d=0;d<6;d++){
             Vector3 step={d<2?BLOCK:0,d/2==1?BLOCK:0,d/2==2?BLOCK:0};
@@ -141,15 +141,9 @@ static void Fixture(const Landscape *s,int role,Vector3 p,Quaternion turn,float 
     case DOOR:
         Swing(s,GATE,p,turn,size,tint,(Vector3){-.425f,0,0},QuaternionFromEuler(0,PI*.5f*ease,0));
         break;
-    case DEPOT:{
-        Color iron=ColorTint(tint,(Color){68,77,81,255}),wood=ColorTint(tint,(Color){161,90,46,255});
-        DrawCube(Offset(p,turn,size,0,-.42f),size*.82f,size*.16f,size*.82f,iron);
-        DrawCube(Offset(p,turn,size,0,-.19f),size*.55f,size*.32f,size*.55f,wood);
-        DrawCube(Offset(p,turn,size,0,.02f),size*.98f,size*.16f,size*.98f,iron);
-        DrawCube(Offset(p,turn,size,0,.14f),size*.92f,size*.08f,size*.92f,ColorTint(tint,(Color){221,155,74,255}));
-        DrawCube(Offset(p,turn,size,0,.19f),size*.77f,size*.02f,size*.77f,ColorTint(tint,(Color){161,172,174,255}));
+    case DEPOT:
+        PartDraw(s,DEPOT_MODEL,p,turn,size,tint);
         break;
-    }
     case CHEST:
         PartDraw(s,COFFER,p,turn,size,tint);
         Swing(s,LID,p,turn,size,tint,(Vector3){0,.105f,-.4f},QuaternionFromEuler(-1.48f*ease,0,0));
@@ -183,6 +177,7 @@ void DrawWorkshopShadows(const Landscape *s,Shader depth)
         if(r==SAPLING) part=PINE_SHOOT;
         else if(r==CACTUS && BlockAt(t,x,e->y+1,z)==e->id) part=CACTUS_STEM;
         else if(Decorative(r)){part=CACTUS_MODEL+r-CACTUS;angle=(int)e->state;}
+        else if(r==DEPOT) part=DEPOT_MODEL;
         else if(r==CHEST) part=COFFER;
         else if(r==FUNNEL) part=INTAKE;
         else continue;
@@ -407,6 +402,12 @@ static void SawModel(const Landscape *s,Vector3 p,Quaternion q,float size,Color 
 
 void DrawMachineItem(const Landscape *s,int role,Vector3 pos,Quaternion turn,float half)
 {
+    if(IsEgg(role)){
+        float scale=half*(s->light.flicker?2.5f:4.45f);
+        if(role==RABBIT_EGG) scale*=.87f;
+        PartDraw(s,EGG_BASE+role-ZOMBIE_EGG,pos,turn,scale,Tint(s,pos));
+        return;
+    }
     if(role==SAPLING || role==SAW){
         float size=half*(s->light.flicker?1.94f:3.05f);
         if(role==SAPLING) PartDraw(s,PINE_SHOOT,pos,turn,size,Tint(s,pos));

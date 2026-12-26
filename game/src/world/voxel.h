@@ -63,7 +63,7 @@ typedef struct {
     const Terrain *terrain;
     bool dirty[COUNT][COUNT];
     Model gear[55];
-    Model foundry[88];
+    Model foundry[95];
     Texture2D enamel;
     RenderTexture2D icons[256];
     Shader gearShader;

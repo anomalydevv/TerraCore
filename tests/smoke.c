@@ -1244,6 +1244,22 @@ int RunSmokeTests(RelayGame *game)
     EndDrawing();
     CHECK(ExportImage(gallery,"build/logistics.png"));
     UnloadImage(gallery);
+    BeginDrawing();
+    ClearBackground((Color){32,39,45,255});
+    BeginMode3D((Camera3D){{0,0,5},{0,0,0},{0,1,0},3.38f,CAMERA_ORTHOGRAPHIC});
+    game->landscape.light.flicker=0;
+    const int samples[]={DEPOT,SAW,ZOMBIE_EGG,VAMPIRE_EGG,COW_EGG,PIG_EGG,SHEEP_EGG,RABBIT_EGG};
+    for(int i=0;i<8;i++){
+        Quaternion pose=QuaternionFromEuler(i<2?.47f:.14f,i<2?-.57f:-.24f,0);
+        DrawMachineItem(&game->landscape,samples[i],(Vector3){(i%4-1.5f)*1.46f,i<4?.8f:-.8f,0},pose,i<2?.30f:.34f);
+    }
+    game->landscape.light.flicker=flicker;
+    EndMode3D();
+    rlDrawRenderBatchActive();
+    Image samplesImage=LoadImageFromScreen();
+    EndDrawing();
+    CHECK(ExportImage(samplesImage,"build/depot-eggs.png"));
+    UnloadImage(samplesImage);
     game->player.creative=true;
     game->player.firstPerson=true;
     strcpy(game->chat.line,"!cave");
