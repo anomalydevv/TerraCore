@@ -19,8 +19,8 @@ ARCHIVE = OUT / "TerraCore-Windows.zip"
 NOTES = OUT / "release.md"
 CACHE = ROOT / "work/terracore-publish"
 SOURCES = ("app", "game", "engine", "assets", "tests", "tools", "docs/screenshots")
-EXT = {".c", ".h", ".py", ".fs", ".vs", ".glb", ".blend", ".png", ".bin", ".wav", ".json"}
-BASE = [".mailmap", "CMakeLists.txt", ".gitignore", "README.md", "SURUM.md", "run.bat", "run-valley.bat", "GitHub-Guncelle.bat"]
+EXT = {".cs", ".ps1", ".c", ".inc", ".h", ".py", ".fs", ".vs", ".glb", ".blend", ".png", ".bin", ".wav", ".json"}
+BASE = [".mailmap", "CMakeLists.txt", ".gitignore", "README.md", "MIMARI.md", "MIKSER.md", "SURUM.md", "run.bat", "run-valley.bat", "GitHub-Guncelle.bat"]
 
 
 def run(*args, cwd=ROOT, capture=False):
@@ -70,8 +70,10 @@ def prepare():
     changed = git("diff", "--cached", "--name-only").splitlines()
     with zipfile.ZipFile(ARCHIVE, "w", zipfile.ZIP_DEFLATED) as bundle:
         bundle.write(EXE, EXE.name)
+        bundle.write(ROOT / "Tarif.exe","Tarif.exe")
+        bundle.write(ROOT / "SURUM.md","SURUM.md")
         for name in names:
-            if name.startswith("assets/") and not name.endswith(".blend") or name in ("run.bat", "run-valley.bat"):
+            if (name.startswith("assets/") and not name.endswith(".blend")) or name.startswith("docs/screenshots/") or name in ("run.bat", "run-valley.bat"):
                 bundle.write(CACHE / name, name)
         for license_path in ("build/raylib/LICENSE", "build/game/_deps/raylib-src/LICENSE"):
             if (ROOT / license_path).is_file():
@@ -85,7 +87,8 @@ def prepare():
     if changed:
         summary = ["## TerraCore " + tag, ""]
         if "SURUM.md" in changed:
-            summary.append((CACHE / "SURUM.md").read_text(encoding="utf-8-sig").strip())
+            notes = (CACHE / "SURUM.md").read_text(encoding="utf-8-sig").strip()
+            summary.append(notes.replace("](docs/screenshots/", f"](https://raw.githubusercontent.com/{REPO}/{tag}/docs/screenshots/"))
         summary.extend(["", "### Güncellenen bölümler"])
         for name, label in zip(SOURCES, ("Başlatıcı", "Oyun", "Motor", "Görsel ve ses dosyaları", "Testler", "Araçlar")):
             count = sum(f.startswith(name + "/") for f in changed)
@@ -137,7 +140,7 @@ def publish(tree, tag):
         return
     drafts = json.loads(run("gh","release","list",*opts,"--json","tagName,isDraft",capture=True))
     if not any(d["tagName"] == tag and d["isDraft"] for d in drafts):
-        run("gh","release","create",tag,*opts,"--target",head,"--draft","--title","TerraCore "+tag,"-F",NOTES)
+        run("gh","release","create",tag,*opts,"--target",head,"--draft","--title","TerraCore • Muson ve Akım "+tag,"-F",NOTES)
     run("gh","release","upload",tag,EXE,ARCHIVE,*opts,"--clobber")
     run("gh","release","edit",tag,*opts,"--draft=false","--latest","-F",NOTES)
     print("https://github.com/" + REPO + "/releases/tag/" + tag)
@@ -155,6 +158,7 @@ def main():
             del os.environ[name]
     run("cmake","-S",".","-B","build/game","-G","Ninja","-DCMAKE_BUILD_TYPE=Release","-DBUILD_TESTING=ON")
     run("cmake","--build","build/game","-j","6")
+    run("powershell","-NoProfile","-File","tools/Build-Tarif.ps1")
     run("ctest","--test-dir","build/game","--output-on-failure","--no-tests=error")
     tree, tag = prepare()
     if args.kontrol:

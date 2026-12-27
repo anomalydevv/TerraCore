@@ -311,6 +311,7 @@ def rim(r,R,z,depth,n,material,edge):
    k=(j+1)%4
    face([a[j],b[j],b[k],a[k]],c)
 
+ring_mesh=rim
 def spoke(a,r,R,w,W,d,c,z=0):
  # Tapered from root to tip. Keep timber grain radial on the visible faces.
  pts=[(x*cos(a)-y*sin(a),x*sin(a)+y*cos(a),z+s*d/2)
@@ -539,33 +540,22 @@ box(0,3.5,14.3,4.75,8,1.65,brass)
 disc(0,2,15.3,.96,.55,iron,n=8)
 end()
 start('Intake',3.4,-2.1,.5)
-# A centred socket extends into the chest beyond its recessed side wall.
-box(0,-5,-15,15,12,10,iron)
-box(0,-5,-16,18,14,2.1,brass)
-box(0,-5,-11,18,14,2.1,cast)
-box(0,-5,-9.8,15,12,.5,black)
+# Thin folded white iron housing, flush with the supporting face at -Z.
+box(0,-3,-15,23,19,7,cast)
+box(0,-3,-10,23,19,2,black)
 for side in S:
- for y in [-10,0]:disc(7.75*side,y,-9.6,.64,1,brass,n=8)
- # Flared folded sheet, parallel hinge rails and a chamfered intake rim.
- y=5 if side>0 else -12
- back=1 if side>0 else -11
- a=[(-8,back,-10),(8,back,-10),(13,y,12),(-13,y,12)]
- face(a[::-1] if side>0 else a,patina)
- x=side*13
- p=[(side*8,-11,-10),(x,-12,12),(x,5,12),(side*8,1,-10)]
- face(p if side<0 else p[::-1],patina)
- box(x,-3.5,12,1.6,19.6,2.2,bronze)
- for y in [-11,4]:disc(x,y,13.3,.71,.6,brass,n=8)
-box(0,5.8,12,27.6,2,2.2,copper)
-box(0,-12.8,12,27.6,1.9,2.2,steel)
-box(0,-3.5,10.4,24,16,.4,black)
+ box(side*12,-3,-11,3,22,11,satin)
+ box(side*12,-3,-5.3,2,21,1,5)
+ box(side*10.5,-3,-6,1,19,2,steel)
+box(0,8,-11,27,5,11,steel)
+box(0,8,-5,26,3,1.2,5)
+box(0,5.4,-6,22,1,2,iron)
+box(0,10.7,-11,9,.6,9,iron)
+box(0,11,-11,7,.4,7,black)
 end()
 start('Flaps',3.4,-2.1,.5)
-for i in range(7):
- x=(i-3)*3.32
- bottom=-11.8+abs(i-3)*.55
- box(x,(bottom+4.8)/2,11.4,3.1,4.8-bottom,1,canvas if i%2 else rubber)
- box(x,bottom+.94,11.55,3.08,1.86,1.2,ochre)
+for i in range(8):
+ box((i-3.5)*2.5,-4,-7,2.39,18,1.3,rubber if i%2 else canvas)
 end()
 start('Outlet',3.4,.1,.5)
 rim(4,6.8,15,3.7,12,brass,copper)
@@ -1017,6 +1007,241 @@ for k,(name,base,spot,accent) in enumerate([
   box(-1.8,-4,10.25,1.5,1.5,.4,34)
  elif k in (4,5):box(0,-2.7,10.2,3,2,1.4,37)
  end()
+start('Launcher',-7,1,.5)
+box(0,1,-2,12,11,19,cast)
+box(0,-8,-6,6,11,6,bronze)
+for z in (-10,0,8,14):disc(0,2,z,7,3,copper if z in (-10,8) else steel)
+disc(0,2,6,6,16,32)
+disc(0,2,15.6,5,.6,black)
+box(0,9,-5,3,4,3,brass)
+for side in S:
+ box(6*side,2,4,1.4,4,10,38)
+ for z in (1,4,7):box(6.8*side,2,z,.5,2,1,black)
+end()
+start('Bloom',-8,1,.5)
+for i in range(7):
+ a=i*2*pi/7
+ box(6*cos(a),6+6*sin(a),0,5,5,3,38)
+disc(0,6,1,4,3,38)
+end()
+start('Stalk',-8,1,.5)
+box(0,-5,0,2,20,2,23)
+for side in S:box(side*3,-6+side*2,0,6,3,2,26)
+end()
+start('Basin',16,0,.5)
+turned(0,0,0,[(-16,10),(-14,12,cast),(-12,12,iron),(-11,10,satin),
+ (-7,10,black),(-6,12,steel),(5,14,cast),(6,15,iron),(8,15,steel),
+ (8,12.7,satin),(5,12.7,black),(-5,10.6,iron),(-7,8.8,cast)],(iron,iron),cut=.07,up=True)
+disc(0,-9,0,10.4,1.2,cast,cut=.07,up=True)
+for side in S:
+ box(14.9*side,3,0,1.9,2,11,steel)
+ for z in S:box(13*side,3,5*z,4,2,2,iron)
+end()
+
+start('MixerCase',16,0,2.5)
+# Split press rails leave the gear teeth exposed at both sides.
+for side in S:
+ for z in S:
+  box(0,side*12,10*z,30,4,8,oak)
+  box(0,side*15,10*z,31,2,11,cast)
+  box(0,side*9,10*z,31,1,10,copper)
+  for x in S:
+   disc(13*x,side*12,15.5*z,1.15,1.2,steel,n=6)
+   if side>0:disc(13*x,0,12*z,1.5,19,steel,cut=.22,up=True)
+ if side<0:
+  bearing(14.2*side,side)
+  for x in S:box(x*4,0,12*side,2.4,18,3.6,iron)
+disc(0,-15,0,6,3,steel,n=12,up=True)
+disc(0,-17,0,4.8,1.5,cast,n=12,up=True)
+end()
+
+start('Whisk',16,0,1.5)
+turned(0,0,0,[(4,3),(6,4.4,steel),(8,4.4,brass),(9,3,cast),(13,3,iron)],(iron,steel),n=12,up=True)
+# Four bowed steel loops, with a rectangular ribbon section.
+for i in range(4):
+ a=i*pi/4
+ prior=None
+ for j in range(21):
+  t=j*pi/20
+  r=2*cos(t)+7.6*sin(2*t)
+  h=6-17*sin(t)
+  dr=-2*sin(t)+15.2*cos(2*t)
+  dh=-17*cos(t)
+  k=.56/(dr*dr+dh*dh)**.5
+  ring=[]
+  for u,v in [(-1,-1),(1,-1),(1,1),(-1,1)]:
+   d=r+u*dh*k
+   ring.append((d*cos(a)-v*.68*sin(a),h-u*dr*k,d*sin(a)+v*.68*cos(a)))
+  if prior:
+   for b in range(4):face([prior[b-1],prior[b],ring[b],ring[b-1]],5 if b%2 else 4)
+  prior=ring
+end()
+
+start('BasinLiquid',16,0,.5)
+# The square edge stays still while the ripples rotate inside it.
+turned(0,0,0,[(4.8,12.66),(5,12.66,4),(4.7,7,4),(3.9,3,5)],(None,4),cut=.07,up=True)
+end()
+start('BasinSwirl',16,0,.5)
+for side in S:
+ for j in range(10):
+  def point(k,offset):
+   t=k*.22
+   r=6+.52*k+offset
+   return (side*r*cos(t),5.07,-side*r*sin(t))
+  face([point(j,0),point(j,.7),point(j+1,.7),point(j+1,0)],5)
+end()
+
+start('FilterCard',17.5,0,.5)
+box(0,0,0,24,24,3,1)
+box(0,0,1.6,21,21,1,5)
+for y in (-6,0,6):
+ box(-6,y,2.3,3,3,1,15)
+ box(2,y,2.3,10,2,1,2)
+end()
+start('FlowArrow',18.5,0,.5)
+for i in range(4):
+ box(0,0,i*.86,8-i*2,1,1,5)
+box(0,0,-2.2,2,1,4,5)
+end()
+# Tempered shears. Both blades pivot on the same pin at the local origin.
+for side in S:
+ start('ShearA' if side==-1 else 'ShearB',20,0,.5)
+ def scissor(poly,z,h,c):
+  path=[(x*side,y) for x,y in poly]
+  profile(path if side>0 else path[::-1],side*z,h,c,iron)
+ scissor([(-1,-2),(1,-1),(6,17),(2,13),(-1,3)],.52,.96,satin)
+ scissor([(1,0),(6,17),(4,13)],1.02,.16,5)
+ scissor([(-7,-9),(-3,-10),(1,1),(-1,2)],.52,1.9,cast)
+ for i in range(16):
+  def pt(j,r,z):return (-5.3*side+cos(j*pi/8)*r,-11+sin(j*pi/8)*r*1.18,z)
+  for r,R,z,Z in [(3.2,4.9,1.3,1.3),(4.9,4.9,1.3,-1.3),(4.9,3.2,-1.3,-1.3),(3.2,3.2,-1.3,1.3)]:
+   face([pt(i,r,z),pt(i,R,Z),pt(i+1,R,Z),pt(i+1,r,z)],grip if z!=Z else rolled_copper)
+ disc(0,0,side*1.5,2.2,1.4,bronze,n=12)
+ box(0,0,side*2.26,2.6,.56,.21,iron)
+ end()
+for j,name in enumerate(['WireSpool','Lead','Alternator']):
+ start(name,21+j,0,.5)
+ if j==1:
+  for i in range(4):ring_mesh(6+i,7.2+i,0,7,20,rubber,canvas)
+  box(10,2,0,3,17,4,rubber)
+  box(10,12,0,2,4,2,bright)
+ else:
+  for side in S:
+   disc(0,0,side*10,13,2.4,cast if j else oak,cut=.23)
+   disc(0,0,side*11.6,10,1.4,steel if j else walnut,cut=.25)
+   disc(0,0,side*12.6,5,1.6,iron,cut=.22)
+  for i in range(11):
+   disc(0,0,1.61*(i-5),11.6,1.5,rolled_copper if i%3 else copper,n=24)
+  if j:
+   for side in S:
+    box(side*12,0,0,3,22,28,cast)
+    box(side*11,-13,0,8,5,30,steel)
+   box(0,12,0,16,3,12,black)
+   disc(0,15,0,3,3,brass,up=True)
+ end()
+start('Breaker',24,0,.5)
+box(0,0,0,23,30,9,cast)
+box(0,0,5,20,25,3,steel)
+box(0,0,7,12,20,2,black)
+for side in S:
+ disc(0,side*15,0,4,3,brass,up=True)
+ for x in S:disc(x*8,side*10,7,1,1,iron,n=6)
+end()
+start('Toggle',24,0,.5)
+box(0,0,12,4,4,14,iron)
+box(0,0,18,13,7,5,terra)
+end()
+start('Lantern',25,0,.5)
+for side in S:
+ box(0,side*13,0,30,5,30,cast)
+ box(0,side*10,0,29,1.5,29,bronze)
+ for z in S:box(12*side,0,12*z,3,22,3,iron)
+disc(0,15,0,3,3,brass,up=True)
+end()
+start('FrostGlass',25,0,.5)
+box(0,0,0,24,21,24,5)
+end()
+start('MixerWheel',16,0,2.5)
+ring_mesh(9,13,0,5.5,24,rolled_copper,iron)
+disc(0,0,0,5,9,cast,cut=.23)
+for i in range(8):
+ a=i*pi/4
+ spoke(a,4,10,1.6,1.25,4,steel)
+ spoke(a,12,17,2.7,2.15,6,oak)
+ for side in S:disc(11*cos(a),11*sin(a),side*3,1,.85,steel,n=6)
+end()
+start('BeltCollar',26,0,.5)
+for side in S:
+ box(12*side,-16,-10,3,9,10,steel)
+ box(12*side,-20,-10,4,2,10,iron)
+box(0,-20,-8,21,1,3,rubber)
+end()
+start('Fern',27,0,.5)
+for i in range(9):
+ a=i*2.4
+ for j in range(4):
+  r=2+3*j
+  box(r*cos(a),-15+4*j+i%3,r*sin(a),5,5,5,27 if j<2 else 26)
+end()
+start('Coral',28,0,.5)
+for i in range(7):
+ a=i*2.4
+ h=8+i*2
+ x,z=9*cos(a),9*sin(a)
+ disc(x,h*.5-16,z,3.8,h,36 if i%2 else 8,n=7,up=True)
+ disc(x,h-16,z,4.2,2,37,n=7,up=True)
+ disc(x,h-14.8,z,2.5,.5,6,n=7,up=True)
+end()
+start('Toucan',29,0,.5)
+box(0,0,0,11,12,16,0)
+box(0,7,6,12,11,12,1)
+box(0,5,11,9,9,3,5)
+box(0,8,17,8,6,13,9)
+box(0,7,24,7,5,3,6)
+box(0,-2,-11,8,4,11,1)
+for side in S:
+ box(side*6,9,9,1.6,4,4,15)
+ box(side*7,9,9,1,2,2,0)
+ box(side*3,-7,0,3,3,5,10)
+end()
+start('FlightWing',29,0,.5)
+box(10,0,0,18,3,10,1)
+for j in range(4):box(19+j*2,0,4-j*3,11,2,3,2 if j==0 else 0)
+end()
+start('ReefRay',30,0,.5)
+box(0,0,0,12,4,20,13)
+box(0,-2,0,10,1,15,5)
+box(0,0,-18,1.5,1,18,0)
+for side in S:
+ box(side*4,2,7,2,1,3,0)
+ box(side*4,0,11,2,2,5,14)
+end()
+start('RayFin',30,0,.5)
+for j in range(6):
+ box(2+j*3,0,j*.46,3.2,2,18-2.55*j,13 if j<4 else 14)
+ if j<4:box(2+j*3,1,4-j%2*4,1.5,.5,1.5,15)
+end()
+for name,x,nano in [('ZincCell',31,False),('NanoTube',32,True)]:
+ start(name,x,0,.5)
+ for side in S:
+  box(0,side*12,0,27,5,22,cast)
+  box(0,side*9,0,26,1.5,22,rolled_copper)
+  disc(0,side*15,0,3,3,brass,up=True)
+  box(side*12,0,0,2,19,19,steel)
+ for j in (-1,0,1):
+  disc(7*j,0,0,3.5,18,14 if nano else bronze,n=12,up=True)
+  for y in (-6,0,6):disc(7*j,y,0,3.9,1,steel,up=True)
+ end()
+start('WindCage',33,0,.5)
+ring_mesh(12,15,0,20,24,steel,cast)
+for side in S:
+ for y in S:box(side*12,y*12,0,6,6,22,cast)
+ for i in range(-2,3):box(i*4.4,0,side*11,1,24-2*abs(i),1,iron)
+end()
+start('WindRotor',33,0,.5)
+disc(0,0,0,4,19,steel)
+for i in range(6):spoke(i*pi/3,3,11,1.2,3.3,3,rolled_copper)
+end()
 # Complete the assembled preview with linked copies. The game draws only
 # exposed plates and omits internal faces when multiple boilers join.
 for name,angle in (('BoilerWall',pi/2),('BoilerWall',pi),('BoilerWall',-pi/2),('BoilerCap',pi)):

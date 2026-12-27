@@ -96,6 +96,7 @@ float caveMist(float range, float depth, vec2 field){
     return mix(smoothstep(12.,43.,range),smoothstep(3.,18.,depth)*(1.-clear),caveFog);
 }
 
+const vec3 dyes[6]=vec3[6](vec3(.92,.18,.2),vec3(.26,.52,1.),vec3(1.,.83,.15),vec3(.63,.34,.89),vec3(1.,.51,.71),vec3(.98,.45,.11));
 void main(){
     vec3 t=abs(face.y)>.5 ? vec3(1,0,0) : vec3(face.z,0,-face.x);
     mat3 basis=mat3(t,cross(face,t),face);
@@ -107,17 +108,24 @@ void main(){
     // Fetch one filtered colour and one light sample per pixel there.
     float range=length(pos.xz-eye.xz);
     if(topTile>=70.){
-        if(range>24.95) discard;
+        if(range>41.95) discard;
         vec2 p=uv-vec2(.5,.74);
-        bool petal=length(p)<.181+.049*cos(5.*atan(p.y,p.x));
+        int species=int(topTile)-70;
+        float angle=atan(p.y,p.x);
+        bool petal=length(p)<.181+.049*cos((4.+mod(topTile-70.,6.))*angle);
+        if(species==3) petal=abs(p.y)<.24 && abs(p.x)<.092+.033*cos(49.*p.y);
+        if(species==5) petal=abs(p.x)<.16 && p.y>-.17 && p.y<.13-.047*cos(43.*p.x);
+        if(species>=6) petal=length(p)<.212+.035*cos((7.+float(species))*angle);
+        if(species==7) petal=length(vec2(abs(p.x)-.102,p.y+.04))<.114 || length(p-vec2(0,.101))<.106;
+        if(species==9) petal=length(p)<.16+.083*cos(3.*angle+1.57);
         vec2 leaf=vec2(abs(p.x)-.145,p.y+.38-abs(p.x)*.46);
         if(!petal && (abs(p.x)>.039 || p.y>0.) && length(leaf*vec2(5.7,14.))>1.) discard;
-        vec3 bloom=topTile==70.?vec3(.99,.4,.25):topTile==71.?vec3(.79,.64,.99):vec3(1.,.95,.81);
-        vec3 color=petal?(length(p)<.08?vec3(1.,.71,.08):bloom):vec3(.23,.59,.17);
+        vec3 bloom=dyes[(int(topTile)-70)%6];
+        vec3 color=petal?(length(p)<.08?(species==8?vec3(.32,.16,.06):vec3(1.,.71,.08)):bloom*(.82+.18*cos(angle*6.))):vec3(.23,.59,.17);
         vec2 light=cellLight(ivec3(floor(pos*2.))).rg;
         color*=.07+light.x*(.2+.88*daylight)+light.y*vec3(1.,.62,.3);
         vec3 haze=mix(vec3(.17,.25,.41),vec3(.82,.87,.89),daylight);
-        finalColor=vec4(mix(color,haze,smoothstep(8.,28.,range)),1.);
+        finalColor=vec4(mix(color,haze,smoothstep(22.,42.,range)),1.);
         return;
     }
     if(distance(pos,eye)>18. && immersion<.5 && topTile<=7. && topTile!=6.){
@@ -140,6 +148,10 @@ void main(){
             albedo=textureLod(texture0,(atlas+localUV)*.5,3.).rgb;
         }
         vec3 samplePoint=pos*2.+face*.015;
+        int material=int(lightData.b*255.+.5);
+        if(material==91) albedo*=vec3(.48,.78,.55);
+        if(material==93) albedo*=vec3(.83,.67,.56);
+        if(material==94) albedo=vec3(.06,.04,.09);
         vec2 light=caveFog>.01?irradiance(samplePoint,t,cross(face,t)):cellLight(ivec3(floor(samplePoint))).rg;
         vec3 sun=normalize(vec3(cos(6.283185*clockTime),sin(6.283185*clockTime),-.38));
         float direct=max(dot(sun,face),0.)*smoothstep(0.,.18,sun.y)*sunVisibility(sun);
@@ -267,16 +279,26 @@ void main(){
         n=normalize(n+vec3(0.,.22*seam*sign(sin(strata*2.2)),0.)*(1.-abs(face.y)));
         base+=wet*vec3(.06,.08,.095)*pow(1.-abs(dot(n,normalize(eye-pos))),3.);
     }
-    if(kind==1 && face.y==0.) {
+    if((kind==1 || kind==91) && face.y==0.) {
         vec2 grassTile=vec2(mod(topTile,2.),floor(topTile/2.));
         vec3 grass=tileSample(texture0,grassTile,vec2(2),fieldUV,fieldFoot);
         base=mix(base,grass,smoothstep(.335,.37,mod(uv.y,.5)+base.r*.12));
     }
-    if(kind==30 || kind==31){
+    if(kind==30 || kind==31 || (kind>=50 && kind<=55)){
         vec2 weave=vec2(dot(pos,t),dot(pos,cross(face,t)));
         float fiber=.95+.035*sin(weave.x*398.)+.025*sin(weave.y*418.);
-        base=(kind==30?vec3(.96,.93,.82):vec3(.16,.44,.46))*fiber;
+        base=(kind>=50?dyes[kind-50]:kind==30?vec3(.96,.93,.82):vec3(.16,.44,.46))*fiber;
         n=normalize(mix(face,n,.33));
+    }
+    if(kind==91) base*=vec3(.48,.78,.55);
+    if(kind==92) base*=vec3(.63,1.18,.69);
+    if(kind==93) base*=vec3(.83,.67,.56);
+    if(kind==95) base*=vec3(.54,.87,.84);
+    if(kind==96) base=mix(base,vec3(.08,.85,.91),.54);
+    if(kind==94){
+        float wave=sin(11.*pos.x+3.*waterTime+sin(9.*pos.z-waterTime))*.06;
+        float rim=pow(1.-abs(dot(normalize(eye-pos),face)),3.);
+        base=vec3(.046,.033,.065)+(.09+rim)*(.52+.47*cos(vec3(0,2,4)+wave*21.+pos.z*3.))*.48;
     }
     if(kind==38){
         vec2 st=fract(vec2(dot(pos,t),pos.y)*2.);

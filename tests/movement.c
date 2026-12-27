@@ -16,7 +16,7 @@ static int CheckMovement(int hz)
         StepPlayer(&a, forward, dt);
         StepPlayer(&b, diagonal, dt);
     }
-    CHECK(fabsf(a.position.z + 1.65f) < .001f);
+    CHECK(fabsf(a.position.z + 1.42f) < .001f);
     CHECK(fabsf(Vector3Length(b.position) - Vector3Length(a.position)) < .001f);
     CHECK(fabsf(a.stepPhase - b.stepPhase) < .001f);
 

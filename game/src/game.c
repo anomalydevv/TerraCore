@@ -1,5 +1,6 @@
 #include "game_state.h"
-#include "world/session.h"
+#include "workshop/electric.h"
+#include "persistence/session.h"
 #include "engine/runtime.h"
 #include "ui/hud.h"
 #include "ui/inventory.h"
@@ -60,13 +61,24 @@ RelayGame *RelayCreate(bool resume)
     if(!game->mining.fire.noise.id){ RelayDestroy(game);return NULL; }
     Image puff=GenImageGradientRadial(64,64,0,WHITE,(Color){255,255,255,0});
     game->mining.fire.sprite=LoadTextureFromImage(puff);
+    game->landscape.waveNoise=game->mining.fire.noise;
+    game->landscape.mistSprite=game->mining.fire.sprite;
     UnloadImage(puff);
     if(!game->mining.fire.sprite.id){ RelayDestroy(game);return NULL; }
     SetTextureFilter(game->mining.fire.sprite,TEXTURE_FILTER_BILINEAR);
     // Hidden tests must never acquire an output device or start sound streams.
     if(resume){
         InitAudioDevice();
-        if(IsAudioDeviceReady()) SetMasterVolume(.54f);
+        if(IsAudioDeviceReady()){
+            SetMasterVolume(.54f);
+            Music rain=LoadMusicStream("assets/audio/rain.wav");
+            if(IsMusicValid(rain)){
+                rain.looping=true;
+                SetMusicVolume(rain,0);
+                PlayMusicStream(rain);
+                game->weather.rain=rain;
+            }
+        }
     }
     if(!LoadLife(&game->life,&game->terrain,game->landscape.gearShader)){
         RelayDestroy(game);
@@ -82,6 +94,7 @@ void RelayDestroy(RelayGame *game)
     if(game->mining.fire.noise.id) UnloadTexture(game->mining.fire.noise);
     if(game->mining.fire.sprite.id) UnloadTexture(game->mining.fire.sprite);
     FreeMachines(&game->machines);
+    if(IsMusicValid(game->weather.rain)) UnloadMusicStream(game->weather.rain);
     FreeLife(&game->life);
     FreeKilns(&game->items);
     if(IsAudioDeviceReady()) CloseAudioDevice();
@@ -146,6 +159,7 @@ bool RegenerateWorld(RelayGame *g)
     if(s->material.maps){
         for(int i=0;i<COUNT;i++) for(int j=0;j<COUNT;j++) s->dirty[i][j]=true;
         FlushEdits(s,&g->terrain);
+        PrimeFalls(&g->terrain);
         PrepareLiquids(s,&g->terrain);
     }
     return true;
@@ -160,6 +174,7 @@ static Camera3D GameCamera(RelayGame *game)
 
 static void StepEnvironment(RelayGame *game,float dt)
 {
+    StepWeather(game,dt);
     StepWater(&game->terrain,dt);
     StepLava(&game->terrain,&game->landscape,dt);
     StepFire(game,dt);
@@ -171,10 +186,16 @@ static void StepWorkshop(RelayGame *g,const BlockPos *crank,float dt)
     StepMachines(&g->machines,&g->terrain,&g->player,&g->items,&g->life.audio,crank,dt);
     StepForestry(&g->machines,&g->terrain,&g->landscape,&g->player,&g->items,&g->life,dt);
     StepSteam(g,dt);
+    StepCircuit(g,dt);
 }
 
 void RelayStep(RelayGame *game, Controls input, float dt)
 {
+    if(game->mining.awaitRelease){
+        game->mining.awaitRelease=input.held || input.useHeld;
+        input.click=input.held=input.place=input.useHeld=false;
+        input.look=(Vector2){0};
+    }
     if(input.debug) game->debug=!game->debug;
     StepEnvironment(game,dt);
     if(game->life.sleep>0){
@@ -200,10 +221,37 @@ void RelayStep(RelayGame *game, Controls input, float dt)
     }
     if(input.slot>=1 && input.slot<=SLOTS) game->items.selected=input.slot-1;
     Stack *slot=&game->items.slots[game->items.selected];
+    Player *hands=&game->player;
+    if(input.swapHands && !game->items.lifted.id){
+        Stack old=*slot;
+        *slot=game->items.offhand; game->items.offhand=old;
+        hands->punch=hands->guard=hands->snipping=game->mining.cutTime=0;
+        Emit(&game->life.audio,hands,SWISH,hands->position,.24f,1.3f);
+    }
+    hands->leftItem=game->items.offhand.id;
+    hands->lifted=game->items.lifted.id;
+    if(hands->lifted){input.drop=input.click=input.held=input.useHeld=input.sprint=false;}
+    if(input.place && input.dropAll) input.descend=false;
+    if(hands->previousGrip!=slot->id){
+        hands->toss=ToolKind(slot->id)==3?.62f:0;
+        hands->previousGrip=slot->id;
+        hands->chain=0;hands->chainTime=0;
+    }
+    if(input.held || input.useHeld) hands->toss=0;
+    if(hands->toss>0){
+        hands->toss=fmaxf(0,hands->toss-dt);
+        if(!hands->toss) Emit(&game->life.audio,hands,SWISH,hands->position,.35f,1.15f);
+    }
     game->player.carried=slot->id;
     float phase=game->player.stepPhase;
     bool grounded=game->player.grounded;
+    Vector3 start=hands->position;
     StepPlayer(&game->player, input, dt);
+    if(!hands->flying && BlockAt(&game->terrain,start.x/BLOCK,start.y/BLOCK,start.z/BLOCK)==game->terrain.blocks.id[OIL]){
+        hands->position.x=Lerp(start.x,hands->position.x,.42f);
+        hands->position.z=Lerp(start.z,hands->position.z,.42f);
+        hands->verticalSpeed=fmaxf(-1.5f,hands->verticalSpeed);
+    }
     float before=game->player.burning;
     StepHeat(&game->player,dt);
     if((before>0)!=(game->player.burning>0))
@@ -258,7 +306,7 @@ void RelayStep(RelayGame *game, Controls input, float dt)
         game->inventory.near=true;
         game->inventory.crafting=true;
     }
-    if(game->mining.openTable || game->mining.motorPanel || game->items.builder || game->items.active || game->items.chest){
+    if(game->items.editingFilter || game->mining.openTable || game->mining.motorPanel || game->items.builder || game->items.active || game->items.chest){
         if(game->mining.motorPanel) SetExitKey(KEY_NULL);
         game->player.flightTap=0;
         game->inventory.open=true; game->inventory.gear=false;
@@ -270,8 +318,11 @@ void RelayStep(RelayGame *game, Controls input, float dt)
 
 void RelayDraw(RelayGame *game)
 {
-    float day=game->life.daylight;
+    float rain=game->weather.intensity;
+    float storm=Clamp(rain-2,0,1);
+    float day=game->life.daylight*(1-.038f*rain-.49f*storm);
     Shader shaders[]={game->landscape.material.shader,game->horizon.shader,game->landscape.gearShader,game->avatar.asset.shader};
+    SetShaderValue(shaders[1],GetShaderLocation(shaders[1],"rain"),&rain,SHADER_UNIFORM_FLOAT);
     for(int i=0;i<2;i++) SetShaderValue(shaders[i],GetShaderLocation(shaders[i],"daylight"),&day,SHADER_UNIFORM_FLOAT);
     for(int i=0;i<2;i++) SetShaderValue(shaders[i],GetShaderLocation(shaders[i],"clockTime"),&game->life.clock,SHADER_UNIFORM_FLOAT);
     float flame=1+.045f*sinf(GetTime()*11)+.032f*sinf(GetTime()*23);
@@ -299,6 +350,10 @@ void RelayDraw(RelayGame *game)
     }
     bool underwater=Submerged(&game->terrain,camera.position);
     float immersion=underwater?1.f:0.f;
+    Shader powder=game->landscape.powderShader;
+    float azimuth=2*PI*game->life.clock;
+    Vector3 key={cosf(azimuth),fmaxf(.29f,sinf(azimuth)),-.38f};
+    SetShaderValue(powder,GetShaderLocation(powder,"keyLight"),&key,SHADER_UNIFORM_VEC3);
     float seconds=fmod(GetTime(),4096);
     SetShaderValue(shaders[0],GetShaderLocation(shaders[0],"immersion"),&immersion,SHADER_UNIFORM_FLOAT);
     SetShaderValue(shaders[0],GetShaderLocation(shaders[0],"waterTime"),&seconds,SHADER_UNIFORM_FLOAT);
@@ -328,11 +383,18 @@ void RelayDraw(RelayGame *game)
     DrawLandscape(&game->landscape,camera,game->player.position);
     bool guide=!game->inventory.open && !game->chat.open && !game->life.sleep;
     DrawMachines(&game->machines,&game->landscape,game->items.kilns,camera,guide?&game->mining.machine:NULL);
+    DrawCircuit(game,camera);
     DrawLife(&game->life,&game->landscape,camera);
     tint=ObjectTint(field,chest);
     SetShaderValue(shaders[2],gearLoc,&tint,SHADER_UNIFORM_VEC3);
     DrawDrops(&game->items,&game->terrain,&game->landscape,camera.position);
-    DrawChips(&game->mining);
+    DrawChips(&game->mining,&game->landscape);
+    const FireSystem *fire=&game->mining.fire;
+    for(int i=0;i<8;i++) if(fire->rounds[i].life>0){
+        float t=fire->rounds[i].life;
+        DrawItemBlock(&game->landscape,game->terrain.blocks.byId+game->terrain.blocks.id[TNT],
+            fire->rounds[i].pos,QuaternionFromEuler(8*t,5*t,0),.12f,-1);
+    }
     DrawFire(&game->mining.fire,&game->terrain,camera);
     DrawSteam(game,camera);
     DrawTorchGlow(&game->machines,camera,game->mining.fire.sprite);
@@ -345,12 +407,16 @@ void RelayDraw(RelayGame *game)
         tint=Vector3Lerp(tint,(Vector3){1.45f*flame,.59f,.21f},heat);
         low=Vector3Lerp(low,(Vector3){1.6f*flame,.39f,.08f},heat);
     }
+    SetShaderValue(shaders[2],gearLoc,&tint,SHADER_UNIFORM_VEC3);
     SetShaderValue(shaders[3],lowLoc,&low,SHADER_UNIFORM_VEC3);
     SetShaderValue(shaders[3],tintLoc,&tint,SHADER_UNIFORM_VEC3);
     DrawAvatar(&game->avatar, &game->player, &game->view,&game->landscape);
     DrawBurning(game,camera);
+    DrawHabitat(game,camera);
     DrawWater(&game->landscape,&game->terrain,camera,day,game->life.clock);
+    if(!underwater) DrawRain(game,camera);
     EndMode3D();
+    if(storm>0) DrawRectangle(0,0,GetScreenWidth(),GetScreenHeight(),Fade((Color){45,37,99,255},.24f*storm));
     if(underwater) DrawRectangleGradientV(0,0,GetScreenWidth(),GetScreenHeight(),
         (Color){5,106,128,54},(Color){1,36,65,94});
     if(game->player.burning || game->player.hurtTime>.65f){
@@ -369,6 +435,14 @@ void RelayDraw(RelayGame *game)
     if(game->mining.motorPanel) DrawMotorPanel(game);
     else if(game->inventory.open) DrawInventory(game);
     else DrawHud(&game->player,&game->items,&game->landscape);
+    if(guide && game->mining.noticeTime>0){
+        Font font=game->inventory.font;
+        float size=Clamp(GetScreenWidth()*.017f,14,21);
+        float w=MeasureTextEx(font,game->mining.notice,size,.3f).x;
+        float x=.5f*(GetScreenWidth()-w),y=GetScreenHeight()*.66f;
+        DrawRectangle(x-10,y-4,w+20,size+10,Fade(BLACK,.78f));
+        DrawTextEx(font,game->mining.notice,(Vector2){x,y},size,.3f,RAYWHITE);
+    }
     if(guide) DrawInspection(game);
     if(guide) DrawMachineHud(game->inventory.font,&game->machines,&game->terrain,
          game->mining.aimed?&game->mining.target:NULL,&game->mining.machine);
@@ -427,6 +501,7 @@ static void UpdateFrame(void *context, float dt)
         if(g->inventory.open) g->inventory.gear=false;
         if(g->inventory.open) g->inventory.crafting=false;
         g->items.active=NULL;
+        g->items.editingFilter=false;
         g->items.builder=false;
         g->items.chest=NULL;
         if(!g->inventory.open) StowInventory(g);
@@ -446,7 +521,8 @@ static void UpdateFrame(void *context, float dt)
         else UpdateInventory(g);
         return;
     }
-    RelayStep(context, ReadControls(), dt);
+    Controls controls=ReadControls();
+    RelayStep(context,controls,dt);
 }
 
 static void DrawFrame(void *context)

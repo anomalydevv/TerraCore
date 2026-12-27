@@ -1,4 +1,7 @@
 add_executable(TerraCore main.c)
+add_executable(catalog_export EXCLUDE_FROM_ALL catalog.c)
+target_include_directories(catalog_export PRIVATE "${PROJECT_SOURCE_DIR}/game/src")
+target_link_libraries(catalog_export PRIVATE relay_game relay_engine)
 if(WIN32)
     target_sources(TerraCore PRIVATE session_win32.c)
     target_link_libraries(TerraCore PRIVATE user32)

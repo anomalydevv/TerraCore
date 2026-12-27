@@ -7,7 +7,7 @@ typedef struct {
     Vector2 look;
     float zoom;
     bool sprint, jump, click, held;
-    bool toggleView,place,useHeld,swim,descend,debug,drop,dropAll;
+    bool swapHands,toggleView,place,useHeld,swim,descend,debug,drop,dropAll;
     int slot;
 } Controls;
 

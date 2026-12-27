@@ -1,5 +1,5 @@
-#include "world/craft.h"
-#include "world/session.h"
+#include "inventory/craft.h"
+#include "persistence/session.h"
 #include "raymath.h"
 #include "ui/inventory.h"
 #include <stdio.h>
@@ -10,13 +10,28 @@
 static Terrain a,b;
 int main(void)
 {
+    int oldFalls=0,newFalls=0;
     for(unsigned seed=0;seed<64;seed++){
         CHECK(GenerateTerrain(&a,seed));
+        // Compare the same 64 starting regions under both generation rules.
+        b.blocks=a.blocks;
+        b.seed=seed;
+        b.watersheds=true;
+        GenerateRegion(&b);
+        bool was=false,now=false;
+        for(int x=1;x<SIDE-1;x++) for(int z=1;z<SIDE-1;z++){
+            was|=WaterAt(&b,x,SEA_LEVEL+4,z)==WATER_SOURCE;
+            now|=WaterAt(&a,x,SEA_LEVEL+4,z)==WATER_SOURCE;
+        }
+        oldFalls+=was;
+        newFalls+=now;
         Vector3 p=a.spawn;
         CHECK(!Submerged(&a,p) && !Occupied(&a,p,BODY_RADIUS,BODY_HEIGHT));
         p.y-=.01f;
         CHECK(Occupied(&a,p,BODY_RADIUS,BODY_HEIGHT));
     }
+    printf("Elevated headwaters across 64 seeds: %d -> %d\n",oldFalls,newFalls);
+    CHECK(newFalls>0 && newFalls*2<oldFalls);
     GenerateTerrain(&b,63);
     CHECK(!memcmp(a.cells,b.cells,sizeof(a.cells)));
     GenerateTerrain(&b,64);
@@ -110,7 +125,16 @@ int main(void)
     BakeLight(&field,&b);
     CHECK(!pixels[start].g && pixels[start].r==255 && pixels[start+SIDE*HEIGHT].r==231);
     Inventory catalog={0};
-    Stack bag={7,24};
+    int groups[]={DYE0,BED,WOOL,BLOOM0,PILLAR0,JOINERY0};
+    int options[]={DYE5,QUILT4,FLEECE3,BLOOM11,PILLAR8,JOINERY9};
+    for(int j=0;j<6;j++){
+        SelectTemplate(&catalog,f,f->id[groups[j]],false);
+        CHECK(!catalog.hand.count && catalog.family==groups[j]);
+        SelectTemplate(&catalog,f,f->id[options[j]],j%2);
+        CHECK(!catalog.family && catalog.hand.id==f->id[options[j]] && catalog.hand.count==(j%2?STACK:1));
+        catalog=(Inventory){0};
+    }
+    Stack bag=ItemStack(7,24);
     MoveStack(&catalog.hand,&bag,false);
     catalog.origin=2;
     ClickCatalog(&catalog,8,false);
@@ -122,7 +146,7 @@ int main(void)
     CHECK(!catalog.hand.count && !catalog.hand.id && bag.id==8 && bag.count==1);
     ClickCatalog(&catalog,7,false);
     CHECK(catalog.hand.id==7 && catalog.hand.count==1);
-    Stack cursor={0},source={7,10},target={7,126};
+    Stack cursor={0},source=ItemStack(7,10),target=ItemStack(7,126);
     MoveStack(&cursor,&source,false);
     CHECK(!source.count && cursor.count==10);
     MoveStack(&cursor,&target,true);
@@ -155,11 +179,11 @@ int main(void)
     CHECK(!SubmitChat(&session));
     memset(&session.items,0,sizeof session.items);
     session.terrain.seed=568;
-    session.items.slots[2]=(Stack){28,117};
+    session.items.slots[2]=ItemStack(28,117);
     session.items.selected=2;
     session.items.equipped[3]=52;
-    session.inventory.grid[4]=(Stack){28,2};
-    session.inventory.hand=(Stack){28,3};
+    session.inventory.grid[4]=ItemStack(28,2);
+    session.inventory.hand=ItemStack(28,3);
     CHECK(SavePockets(&session,"build/test-pockets.dat"));
     memset(&session,0,sizeof session);
     session.terrain.blocks=*f;
@@ -176,7 +200,7 @@ int main(void)
     CHECK(RecordChange(&session.terrain,96,42,96,AIR));
     CHECK(RecordChange(&session.terrain,96,43,96,AIR));
     CHECK(RecordChange(&session.terrain,95,42,96,f->id[TORCH]));
-    OpenKiln(&session.items,&session.terrain,94,42,96)->fuel=(Stack){f->id[LUMP],3};
+    OpenKiln(&session.items,&session.terrain,94,42,96)->fuel=ItemStack(f->id[LUMP],3);
     CHECK(RecordChange(&session.terrain,91,40,96,WATER_EDIT));
     CHECK(RecordChange(&session.terrain,90,41,96,f->id[TANK]));
     CellEdit(&session.terrain,90,41,96)->state=432.5f;
@@ -197,7 +221,11 @@ int main(void)
     CHECK(SaveWorld(&session,"build/test-watershed.dat"));
     session.terrain.watersheds=false;
     CHECK(RestoreWorld(&session,"build/test-watershed.dat"));
-    CHECK(!session.terrain.legacy && session.terrain.watersheds);
+    CHECK(!session.terrain.legacy && session.terrain.watersheds && !session.terrain.rareFalls);
+    session.terrain.rareFalls=true;
+    CHECK(SaveWorld(&session,"build/test-river.dat"));
+    session.terrain.rareFalls=false;
+    CHECK(RestoreWorld(&session,"build/test-river.dat") && session.terrain.rareFalls);
     session.player.creative=session.player.flying=false;
     session.terrain.legacy=true;
     CHECK(SaveWorld(&session,"build/test-legacy.dat"));
@@ -212,7 +240,7 @@ int main(void)
     Terrain *pool=&session.terrain;
     pool->blocks=*f;
     Items pail={0};
-    pail.slots[0]=(Stack){f->id[WATER_BUCKET],1};
+    pail.slots[0]=ItemStack(f->id[WATER_BUCKET],1);
     for(int x=10;x<28;x++) for(int z=10;z<28;z++) pool->cells[x][z][1]=f->id[STONE];
     CHECK(!UseBucket(&pail,pool,18,1,18));
     CHECK(UseBucket(&pail,pool,18,5,18) && pail.slots[0].id==f->id[BUCKET]);
@@ -300,7 +328,7 @@ int main(void)
     for(int i=1;i<256;i++) if(CatalogItem(f,i)) entries++;
     CHECK(CatalogItem(f,f->id[IRON_BLOCK]) && CatalogItem(f,f->id[TITANIUM_BLOCK]));
     CHECK(CatalogItem(f,f->id[RAW_FISH]) && CatalogItem(f,f->id[COOKED_FISH]));
-    CHECK(entries==135 && CatalogItem(f,f->id[DEPOT]) && CatalogItem(f,f->id[RABBIT_EGG]) && CatalogItem(f,f->id[HEATER]) && !CatalogItem(f,MachineId(f,HEATER,2)) && CatalogItem(f,f->id[BOILER]) && CatalogItem(f,f->id[STEAM_ENGINE]) && !CatalogItem(f,f->id[STEAM_HEAD]) && CatalogItem(f,f->id[GLOWCAP]) && CatalogItem(f,f->id[STALAGMITE]) && CatalogItem(f,f->id[PUMP]) && CatalogItem(f,f->id[IRON_PLATE]) && CatalogItem(f,47) && CatalogItem(f,f->id[WATER_BUCKET]));
+    CHECK(entries==187 && CatalogItem(f,f->id[FILTER_LIST]) && CatalogItem(f,f->id[DEPOT]) && CatalogItem(f,f->id[RABBIT_EGG]) && CatalogItem(f,f->id[HEATER]) && !CatalogItem(f,MachineId(f,HEATER,2)) && CatalogItem(f,f->id[BOILER]) && CatalogItem(f,f->id[STEAM_ENGINE]) && !CatalogItem(f,f->id[STEAM_HEAD]) && CatalogItem(f,f->id[GLOWCAP]) && CatalogItem(f,f->id[STALAGMITE]) && CatalogItem(f,f->id[PUMP]) && CatalogItem(f,f->id[IRON_PLATE]) && CatalogItem(f,47) && CatalogItem(f,f->id[WATER_BUCKET]));
     CHECK(!CatalogItem(f,0) && !CatalogItem(f,f->id[BED_HEAD]) && !CatalogItem(f,MachineId(f,SHAFT,1)));
     CHECK(UseBucketMode(&pail,pool,18,5,18,true) && pail.slots[0].id==f->id[BUCKET]);
     pail.slots[0].id=f->id[WATER_BUCKET];
@@ -366,13 +394,20 @@ int main(void)
     ResetLife(&wildlife,&b);
     int residents=0;
     for(int i=0;i<HERD;i++) residents+=wildlife.animals[i].hp>0;
-    CHECK(residents>1 && residents<=1+42*42/165);
+    CHECK(residents>1 && residents<=1+42*42/195);
     CHECK(Smelt(f,f->id[COAL])==0 && Smelt(f,f->id[COPPER])==27 && Smelt(f,f->id[GOLD_ORE])==31);
     CHECK(Smelt(f,f->id[IRON])==28 && Smelt(f,f->id[TITANIUM])==29 && Smelt(f,f->id[DIAMOND])==30);
     int striker[9]={0,0,0,0,f->id[STONE],f->id[FLINT]};
     int recipe=MatchRecipe(striker,f);
     CHECK(recipe>=0 && Product(f,&recipes[recipe])==f->id[LIGHTER] && !recipes[recipe].bench);
     CHECK(f->byId[f->id[FLINT]].itemOnly && !f->byId[f->id[STONE]].flammable);
+    for(int id=1;id<256;id++) if(CatalogItem(f,id)){
+        int role=f->byId[id].role;
+        bool covered=role==ZINC || role==WIRE || role==OIL_PAIL || role==KAPOK || role==CANOPY || role==JUNGLE || role==FERN || role==CORAL;
+        for(int i=0;i<RECIPE_COUNT;i++) if(Product(f,recipes+i)==id) covered=true;
+        if(!covered) fprintf(stderr,"No recipe for %s (%d)\n",ItemName(f,id),id);
+        CHECK(covered);
+    }
     for(int r=0;r<RECIPE_COUNT;r++){
         int shape[9];
         Items bag={0};
@@ -380,10 +415,11 @@ int main(void)
             shape[i]=Ingredient(f,recipes[r].pattern[i]);
             if(shape[i]) CHECK(Collect(&bag,shape[i],1)==0);
         }
+        if(MatchRecipe(shape,f)!=r) fprintf(stderr,"Recipe %d overlaps %d (%s)\n",r,MatchRecipe(shape,f),recipes[r].pattern);
         CHECK(MatchRecipe(shape,f)==r);
         Inventory inv={0};
         for(int j=0;j<9;j++){
-            inv.grid[j]=(Stack){shape[j],!!shape[j]};
+            inv.grid[j]=ItemStack(shape[j],!!shape[j]);
             if(Product(f,&recipes[r])>=32 && Product(f,&recipes[r])<=52 && shape[j] && shape[j]!=STICK)
                 CHECK(shape[j]>=28 && shape[j]<=30);
         }
@@ -405,10 +441,10 @@ int main(void)
     Items smelter={0};
     Kiln *unit=OpenKiln(&smelter,&a,7,6,5);
     CHECK(unit!=NULL && unit==OpenKiln(&smelter,&a,7,6,5));
-    unit->input=(Stack){f->id[IRON],3};
+    unit->input=ItemStack(f->id[IRON],3);
     StepKilns(&smelter,f,2);
     CHECK(unit->output.count==0 && unit->input.count==3);
-    unit->fuel=(Stack){f->id[LUMP],1};
+    unit->fuel=ItemStack(f->id[LUMP],1);
     StepKilns(&smelter,f,1.5f);
     CHECK(!unit->output.count);
     StepKilns(&smelter,f,.5f);
@@ -466,7 +502,9 @@ int main(void)
     CHECK(it.used==2);
     for(int i=0;i<60;i++) StepDrops(&it,&p,.02f);
     CHECK(it.used==2 && it.drops[0].sleeping);
-    CHECK(SpawnDrop(&it,WOOD,(Vector3){4,1.5f,3.5f}));
+    // Centre the pickup on the player so random horizontal scatter cannot
+    // push it out of reach before its pickup delay expires.
+    CHECK(SpawnDrop(&it,WOOD,(Vector3){4,1.5f,p.position.z}));
     it.slots[0]=(Stack){0};
     for(int i=0;i<25;i++) StepDrops(&it,&p,.02f);
     CHECK(it.slots[0].count==1 && it.slots[0].id==WOOD);
@@ -478,7 +516,7 @@ int main(void)
         a.cells[7][z][h]=a.cells[9][z][h]=STONE;
     p.position=(Vector3){4.25f,.5f,7.7f};
     for(int i=0;i<60;i++) StepPlayer(&p,(Controls){.movement={0,1}},1.f/60);
-    CHECK(p.position.z<6.1f && p.position.y==.5f);
+    CHECK(fabsf(p.position.z-6.28f)<.01f && p.position.y==.5f);
     Player fist=NewPlayer();
     for(int i=0;i<180;i++){
         StepPlayer(&fist,(Controls){.held=true},1.f/60);

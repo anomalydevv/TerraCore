@@ -22,6 +22,17 @@ void DrawHud(const Player *p,const Items *it,const Landscape *scene)
     }
     if(p->chainTime>0 && p->chain>0) for(int i=0;i<3;i++)
         DrawRectangle(aim+(i-1)*10*u-4*u,height/2+21*u,8*u,3*u,i<p->chain?GOLD:Fade(BLACK,.6f));
+    if(p->chainTime>0 && p->chain){
+        DrawText(TextFormat("%dx %s",p->chain,p->precision>0?"PERFECT":p->chain==3?"FINISH":"COMBO"),
+            aim-34*u,height/2+31*u,13*u,p->precision>0?SKYBLUE:GOLD);
+        DrawRectangle(aim-36*u,height/2+47*u,72*u*p->chainTime/1.04f,2*u,WHITE);
+    }
+    if(it->offhand.count || it->lifted.count){
+        Rectangle left={x+248*u,y,34*u,34*u};
+        UiKey(ui,left,true);
+        ItemIcon(scene,&p->terrain->blocks,left,it->lifted.count?it->lifted:it->offhand);
+        DrawText(it->lifted.count?"RMB":"E",left.x,left.y-14*u,12*u,WHITE);
+    }
     const float levels[]={Defense(p),p->hunger,p->health};
     const char *labels[]={"DEF","FOOD","HP"};
     if(p->creative) DrawText(p->flying?"CREATIVE  /  FLY":"CREATIVE",x+3*u,y-17*u,13*u,ui.paper);

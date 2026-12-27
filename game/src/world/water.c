@@ -1,4 +1,4 @@
-#include "world/items.h"
+#include "inventory/items.h"
 #include "raymath.h"
 #include "rlgl.h"
 #include <string.h>
@@ -59,7 +59,7 @@ void WakeWater(Terrain *t,int x,int z)
 
 static int NextLevel(const Terrain *t,int x,int y,int z)
 {
-    if(t->cells[x][z][y] && t->cells[x][z][y]!=t->blocks.id[KELP]) return 0;
+    if(t->cells[x][z][y] && t->cells[x][z][y]!=t->blocks.id[CORAL] && t->cells[x][z][y]!=t->blocks.id[KELP]) return 0;
     if(t->water[x][z][y]==WATER_SOURCE) return WATER_SOURCE;
     if(t->water[x][z][y]==WATER_JET){
         for(int d=0;d<6;d++){
@@ -71,6 +71,8 @@ static int NextLevel(const Terrain *t,int x,int y,int z)
         }
     }
     if(WaterAt(t,x,y+1,z)) return 8;
+    // Once a vertical stream has formed, the leading edge travels faster.
+    if(y+2<HEIGHT && !t->cells[x][z][y+1] && t->water[x][z][y+2]==8) return 8;
     int level=0;
     for(int i=0;i<4;i++){
         int a=x+dx[i],b=z+dz[i],n=WaterAt(t,a,y,b);
@@ -79,6 +81,27 @@ static int NextLevel(const Terrain *t,int x,int y,int z)
         level=n>=WATER_SOURCE?7:n-1;
     }
     return level;
+}
+
+// Fill only the exposed headwater curtains before the first frame. Do not
+// advance player pumps, buckets, lava or the general simulation clock.
+void PrimeFalls(Terrain *t)
+{
+    if(!t->watersheds) return;
+    for(int x=1;x<SIDE-1;x++) for(int z=1;z<SIDE-1;z++){
+        int y=SEA_LEVEL+4;
+        if(t->water[x][z][y]!=WATER_SOURCE || Changed(t,x,y,z)) continue;
+        for(int k=0;k<4;k++){
+            int a=x+dx[k],b=z+dz[k];
+            if(t->water[a][b][y] || t->cells[a][b][y]) continue;
+            int h=y;
+            while(h>=SEA_LEVEL && !t->cells[a][b][h] && !t->water[a][b][h]) h--;
+            if(h>=y-1 || (!t->cells[a][b][h] && !t->water[a][b][h])) continue;
+            t->water[a][b][y]=7;
+            for(int j=y-1;j>h;j--) t->water[a][b][j]=8;
+            WakeWater(t,a,b);
+        }
+    }
 }
 
 void StepWater(Terrain *t,float dt)
@@ -139,6 +162,32 @@ static void Quench(Terrain *t,Landscape *s,int x,int y,int z)
     }
 }
 
+bool OilBucket(Items *it,Terrain *t,Landscape *s,int x,int y,int z,bool creative)
+{
+    Stack *slot=it->slots+it->selected;
+    const unsigned char *ids=t->blocks.id;
+    bool take=slot->id==ids[BUCKET];
+    if(!slot->count || (unsigned)x>=SIDE || (unsigned)y>=HEIGHT || (unsigned)z>=SIDE ||
+       (take?(BlockAt(t,x,y,z)!=ids[OIL]):slot->id!=ids[OIL_PAIL] || BlockAt(t,x,y,z))) return false;
+    Change *source=CellEdit(t,x,y,z);
+    if(take && source && source->state>1) return false;
+    int result=ids[take?OIL_PAIL:BUCKET];
+    Stack next[CAPACITY];
+    memcpy(next,it->slots,sizeof next);
+    if(!creative){
+        if(!--next[it->selected].count) next[it->selected].id=0;
+        if(!next[it->selected].count) next[it->selected]=ItemStack(result,1);
+        else if(FillSlots(next,result,1)) return false;
+    }
+    if(!take && (WaterAt(t,x,y,z) || LavaAt(t,x,y,z))) return false;
+    if(!EditBlock(s,t,x,y,z,take?AIR:ids[OIL])) return false;
+    if(!take) CellEdit(t,x,y,z)->state=1;
+    if(s->material.shader.id) FlushEdits(s,t);
+    WakeWater(t,x,z);
+    memcpy(it->slots,next,sizeof next);
+    return true;
+}
+
 bool LavaBucket(Items *it,Terrain *t,Landscape *s,int x,int y,int z,bool creative)
 {
     Stack *slot=it->slots+it->selected;
@@ -151,7 +200,7 @@ bool LavaBucket(Items *it,Terrain *t,Landscape *s,int x,int y,int z,bool creativ
     memcpy(next,it->slots,sizeof next);
     if(!creative){
         if(!--next[it->selected].count) next[it->selected].id=0;
-        if(!next[it->selected].count) next[it->selected]=(Stack){result,1};
+        if(!next[it->selected].count) next[it->selected]=ItemStack(result,1);
         else if(FillSlots(next,result,1)) return false;
     }
     bool wet=!take && WetContact(t,x,y,z);
@@ -238,15 +287,48 @@ static int Amount(const Terrain *t,int x,int y,int z,bool lava)
 static float Corner(const Terrain *t,int x,int y,int z,bool lava)
 {
     float sum=0;
-    int n=0;
+    int n=0,spills=0;
     for(int a=x-1;a<=x;a++) for(int b=z-1;b<=z;b++){
         int v=Amount(t,a,y,b,lava);
         if(!v) continue;
         if(Amount(t,a,y+1,b,lava)) return 1;
+        if(!lava && v<8 && WaterAt(t,a,y-1,b)==8) spills++;
         sum+=Level(v);
         n++;
     }
+    // Shared corners roll over the lip into the falling sheet.
+    if(spills && spills==n) return .39f;
     return n?sum/n:0;
+}
+
+// Move shared rim vertices, not individual faces. Equal positions on
+// adjoining cells keep the sheet watertight across chunk boundaries.
+static Vector3 FlowCorner(const Terrain *t,int x,int y,int z,Vector3 point)
+{
+    int dxSum=0,dzSum=0,wet=0;
+    bool falling=false;
+    for(int a=x-1;a<=x;a++) for(int b=z-1;b<=z;b++){
+        int v=WaterAt(t,a,y,b);
+        if(!v) continue;
+        wet++;
+        dxSum+=a==x?-1:1;
+        dzSum+=b==z?-1:1;
+        falling|=(v==8 && WaterAt(t,a,y+1,b)) || (v<8 && WaterAt(t,a,y-1,b)==8);
+    }
+    if(!falling || wet==4) return point;
+    // Inset convex corners, round concave steps, then fan out as water drops.
+    int rise=0;
+    while(rise<5){
+        int h=y+rise+1;
+        if(!WaterAt(t,x-1,h,z-1) && !WaterAt(t,x,h,z-1) &&
+           !WaterAt(t,x-1,h,z) && !WaterAt(t,x,h,z)) break;
+        rise++;
+    }
+    float drift=.116f*sqrtf(rise*.2f);
+    float d=(wet==1?-.082f:wet==3?.077f:0)+(drift-.046f)*(wet==2?.5f:1);
+    point.x+=dxSum*d;
+    point.z+=dzSum*d;
+    return point;
 }
 
 static float CornerDepth(const Terrain *t,int x,int y,int z)
@@ -315,6 +397,10 @@ static bool CacheLiquid(Mesh *dest,Vector2 *bounds,const Terrain *t,int ox,int o
                 bottom[k]=(Vector3){(i+cx[k])*BLOCK,y*BLOCK,(j+cz[k])*BLOCK};
                 top[k]=bottom[k];
                 top[k].y+=Corner(t,x+cx[k],y,z+cz[k],lava)*BLOCK;
+                if(!lava){
+                    top[k]=FlowCorner(t,x+cx[k],y,z+cz[k],top[k]);
+                    if(mask&15) bottom[k]=FlowCorner(t,x+cx[k],y-1,z+cz[k],bottom[k]);
+                }
             }
             if(mask&16) WaterQuad(&m,cell,depth,false,top[0],top[1],top[2],top[3]);
             for(int k=0;k<4;k++) if(mask&(1<<k)){
@@ -335,7 +421,21 @@ static void RefreshLiquid(Landscape *s,Terrain *t,int lava,int x,int z)
 {
     bool *dirty=lava?&t->lavaDirty[x][z]:&t->waterDirty[x][z];
     Mesh *mesh=lava?&s->lavaChunks[x][z]:&s->waterChunks[x][z];
-    if(*dirty && CacheLiquid(mesh,&s->liquidY[lava][x][z],t,x*CHUNK,z*CHUNK,lava)) *dirty=false;
+    if(!*dirty || !CacheLiquid(mesh,&s->liquidY[lava][x][z],t,x*CHUNK,z*CHUNK,lava)) return;
+    *dirty=false;
+    if(lava) return;
+    s->spray[x][z].count=0;
+    if(!mesh->vertexCount) return;
+    for(int i=x*CHUNK;i<(x+1)*CHUNK;i++) for(int j=z*CHUNK;j<(z+1)*CHUNK;j++){
+        for(int y=1;y<HEIGHT-2;y++){
+            if(t->water[i][j][y+1]!=8 || !t->water[i][j][y+2]) continue;
+            int fill=t->water[i][j][y];
+            if(fill!=WATER_SOURCE && !(fill && t->cells[i][j][y-1])) continue;
+            int n=s->spray[x][z].count++;
+            s->spray[x][z].point[n]=(Vector3){(i+.5f)*BLOCK,(y+.91f)*BLOCK,(j+.5f)*BLOCK};
+            if(n==23) return;
+        }
+    }
 }
 
 // Build the initial surfaces once, before the player can turn the camera.
@@ -363,6 +463,18 @@ void DrawWater(Landscape *s,Terrain *t,Camera3D camera,float day,float clock)
     for(int lava=1;lava>=0;lava--){
         rlEnableShader(sh.id);
         rlSetUniform(GetShaderLocation(sh,"molten"),&lava,SHADER_UNIFORM_INT,1);
+        rlActiveTextureSlot(1);
+        rlEnableTexture(s->waveNoise.id);
+        rlSetUniform(GetShaderLocation(sh,"waveNoise"),(int[]){1},RL_SHADER_UNIFORM_INT,1);
+        rlActiveTextureSlot(2);
+        rlEnableTexture(s->shadow.texture.id);
+        rlSetUniform(GetShaderLocation(sh,"sunMap"),(int[]){2},RL_SHADER_UNIFORM_INT,1);
+        Matrix shadowView=s->shadowView;
+        if(s->shadowX!=t->ox || s->shadowZ!=t->oz){
+            Matrix delta=MatrixTranslate((t->ox-s->shadowX)*BLOCK,0,(t->oz-s->shadowZ)*BLOCK);
+            shadowView=MatrixMultiply(delta,shadowView);
+        }
+        rlSetUniformMatrix(GetShaderLocation(sh,"sunView"),shadowView);
         rlActiveTextureSlot(0);
         rlEnableTexture(s->waterMaterial.maps[MATERIAL_MAP_ALBEDO].texture.id);
         rlSetUniform(sh.locs[SHADER_LOC_MAP_ALBEDO],(int[]){0},SHADER_UNIFORM_INT,1);
@@ -382,8 +494,36 @@ void DrawWater(Landscape *s,Terrain *t,Camera3D camera,float day,float clock)
                 DrawChunkVAO(mesh,sh,MatrixTranslate(x*CHUNK*BLOCK,0,z*CHUNK*BLOCK),&vp);
         }
         rlDisableVertexArray();
-        rlDisableTexture();
+        rlActiveTextureSlot(2); rlDisableTexture();
+        rlActiveTextureSlot(1); rlDisableTexture();
+        rlActiveTextureSlot(0); rlDisableTexture();
         rlDisableShader();
+    }
+    int budget=1800;
+    for(int x=0;x<COUNT && budget;x++) for(int z=0;z<COUNT && budget;z++)
+    for(int i=0;i<s->spray[x][z].count && budget;i++){
+        Vector3 p=s->spray[x][z].point[i];
+        float distance=Vector3Distance(p,camera.position);
+        if(distance>33) continue;
+        float fade=Clamp((33-distance)/10,0,1);
+        fade=fade*fade*(3-2*fade);
+        Vector3 light=ObjectTint(&s->light,p);
+        Color mist={201*light.x,236*light.y,255*light.z,255};
+        // Spend most of the spray budget at nearby impact points.
+        int clouds=distance<14?12:distance<24?6:3;
+        for(int k=0;k<clouds*4 && budget;k++,budget--){
+            float a=(i*7+k)*2.4f+x*1.7f+z*.63f;
+            float u=fmodf(time*((k<clouds?.58f:1.65f)+.04f*(k%7))+a,1);
+            float r=.06f+u*(.48f+.095f*(k%6));
+            Vector3 q={p.x+r*cosf(a),p.y,p.z+r*sinf(a)};
+            if(k<clouds){
+                q.y+=.12f+(.84f+.23f*(k%5))*u;
+                DrawBillboard(camera,s->mistSprite,q,.8f+1.38f*u,Fade(mist,fade*.7f*(1-u)));
+            }else{
+                q.y+=(1.23f+.31f*(k%6))*u*(1-u);
+                DrawCube(q,.024f,.049f,.024f,Fade(mist,fade*.92f*(1-u)));
+            }
+        }
     }
     for(int i=0;i<192;i++){
         float age=t->quench[i].age;

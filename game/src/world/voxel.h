@@ -4,16 +4,24 @@
 
 enum { SIDE=192, HEIGHT=80, CHUNK=16, COUNT=SIDE/CHUNK };
 #include "world/blocks.h"
+static inline Color PigmentColor(int n){
+    static const Color colors[]={{235,46,52,255},{67,132,255,255},{255,211,37,255},{160,87,226,255},{255,129,182,255},{251,116,28,255}};
+    return colors[n];
+}
 #define BLOCK .5f
 enum { SEA_LEVEL=18, WATER_SOURCE=9, WATER_JET=10, WATER_EDIT=-1 };
 typedef unsigned char Grid[SIDE][SIDE][HEIGHT];
 enum { CHEST_SLOTS=30, PLANTED_ROOT=900, PLANTED_TIMBER=901, PLANTED_CROWN=902 };
-typedef struct { int id,count; } Stack;
+enum { FILTER_SIZE=10 };
+typedef struct { int id,count; unsigned char allow[FILTER_SIZE]; } Stack;
+static inline Stack ItemStack(int id,int count){ return (Stack){.id=id,.count=count}; }
 typedef struct Change {
     int x,y,z,id;
     struct Change *next;
     float state;
     bool falling;
+    bool connected,powered,shorted;
+    int wireX,wireY,wireZ; // absolute destination, never a pointer into a streamed chunk
     Stack *storage;
     float temperature,pressure; // boiler only, degrees C and gauge pressure in bar
     unsigned jets; // transient outlet mask, never persisted
@@ -29,7 +37,7 @@ typedef struct {
     bool loose;
     int ox,oz;
     uint32_t seed,revision,waterRevision;
-    bool legacy,watersheds;
+    bool legacy,watersheds,rareFalls;
     Change *changes[1024];
     Grid cells,water,flow,lava;
     float lavaTime;
@@ -57,13 +65,15 @@ Vector3 ObjectTint(const LightField *l,Vector3 point);
 void BakeLight(LightField *l,const Terrain *t);
 void BakeColumns(LightField *l,const Terrain *t,int start,int end,unsigned char *roof,int *tail);
 void SpreadLight(LightField *l,const unsigned char *roof,int tail);
+typedef struct { int count; Vector3 point[24]; } Spray;
 typedef struct {
     struct StreamPlan *plan;
     LightField light;
     const Terrain *terrain;
     bool dirty[COUNT][COUNT];
     Model gear[55];
-    Model foundry[95];
+    Model foundry[126],pigment;
+    Shader powderShader;
     Texture2D enamel;
     RenderTexture2D icons[256];
     Shader gearShader;
@@ -74,11 +84,16 @@ typedef struct {
     int shadowX,shadowZ;
     uint32_t shadowRevision,shadowSeed;
     Material waterMaterial;
+    Texture2D waveNoise;
+    Texture2D mistSprite; // Borrowed from the fire system.
+    Spray spray[COUNT][COUNT];
     Vector2 liquidY[2][COUNT][COUNT];
     Mesh waterChunks[COUNT][COUNT],lavaChunks[COUNT][COUNT];
     float caveFog;
     Mesh chunks[COUNT][COUNT];
     Vector2 boundsY[COUNT][COUNT];
+    int faceEnds[COUNT][COUNT][7];
+    bool fullFaces; // benchmark reference path
     Material material;
     int eye, feet, damage;
     Vector4 target;
@@ -100,6 +115,7 @@ static inline int LavaAt(const Terrain *t,int x,int y,int z)
 void StepLava(Terrain *t,Landscape *s,float dt);
 bool Submerged(const Terrain *t,Vector3 pos);
 void WakeWater(Terrain *t,int x,int z);
+void PrimeFalls(Terrain *t);
 void StepWater(Terrain *t,float dt);
 void DrawWater(Landscape *s,Terrain *t,Camera3D camera,float day,float clock);
 int BlockAt(const Terrain *t, int x, int y, int z);

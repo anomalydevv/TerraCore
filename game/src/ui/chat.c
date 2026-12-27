@@ -1,4 +1,5 @@
 #include "ui/inventory.h"
+#include "world/home.h"
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -68,7 +69,7 @@ bool CompleteChat(RelayGame *g)
 {
     Chat *c=&g->chat;
     if(c->line[0]=='!' && c->line[1]){
-        const char *commands[]={"!regen","!cave","!clear","!mode ","!mode 0","!mode 1","!fly ","!fly on","!fly off","!gece","!gunduz"};
+        const char *commands[]={"!build home1","!rain auto","!rain 0","!rain 1","!rain 2","!rain 3","!regen","!cave","!clear","!mode ","!mode 0","!mode 1","!fly ","!fly on","!fly off","!gece","!gunduz"};
         for(unsigned i=0;i<sizeof commands/sizeof commands[0];i++) if(!strncmp(commands[i],c->line,strlen(c->line))){
             strcpy(c->line,commands[i]);
             return true;
@@ -105,6 +106,19 @@ bool SubmitChat(RelayGame *g)
     if(c->line[0]!='!') return Reply(c,TextFormat("Sen  %s",c->line),true);
     char cmd[16],name[64],number[32]="1",extra;
     int fields=sscanf(c->line,"%15s %63s %31s %c",cmd,name,number,&extra);
+    if(fields>0 && !strcmp(cmd,"!rain")){
+        if(fields!=2 || (strcmp(name,"auto") && (strlen(name)!=1 || !strchr("0123",name[0]))))
+            return Reply(c,"!rain auto / 0 / 1 / 2 / 3",false);
+        g->weather.manual=!strcmp(name,"auto")?0:1+name[0]-'0';
+        g->weather.duration=0;
+        return Reply(c,"Hava ayarlandı",true);
+    }
+    if(fields>0 && !strcmp(cmd,"!build")){
+        if(fields!=2 || strcmp(name,"home1")) return Reply(c,"Kullanım   !build home1",false);
+        BlockPos door;
+        if(!BuildHome(g,&door)) return Reply(c,"Yakında uygun 13 × 13 kuru arazi yok. Açık alanda dene.",false);
+        return Reply(c,TextFormat("Ev hazır   Kapı X %d  Y %d  Z %d",door.x+g->terrain.ox,door.y,door.z+g->terrain.oz),true);
+    }
     if(fields>0 && !strcmp(cmd,"!mode")){
         if(fields!=2 || (strcmp(name,"0") && strcmp(name,"1")))
             return Reply(c,"Kullanım   !mode 0  /  !mode 1",false);
@@ -162,6 +176,7 @@ bool SubmitChat(RelayGame *g)
         return Reply(c,TextFormat("Yeni dünya hazır. Tohum %u",g->terrain.seed),true);
     }
     if(fields==1 && !strcmp(cmd,"!clear")){
+        g->items.offhand=(Stack){0};g->player.leftItem=0;
         memset(g->items.slots,0,sizeof g->items.slots);
         memset(g->items.equipped,0,sizeof g->items.equipped);
         memset(g->player.armor,0,sizeof g->player.armor);
@@ -189,7 +204,7 @@ bool SubmitChat(RelayGame *g)
     int room=0;
     for(int i=0;i<CAPACITY;i++){
         Stack s=g->items.slots[i];
-        if(!s.count || s.id==id) room+=STACK-s.count;
+        if(!s.count || SameStack(s,ItemStack(id,1))) room+=STACK-s.count;
     }
     if(room<amount) return Reply(c,TextFormat("Yer yetersiz. En fazla %d adet alabilirsin.",room),false);
     Collect(&g->items,id,(int)amount);
@@ -268,7 +283,7 @@ void DrawChat(const RelayGame *g)
             int k=first+i;
             y-=27;
             DrawRectangle(x,y,w,27,k==c->selected?(Color){61,77,83,248}:bg);
-            ItemIcon(&g->landscape,&g->terrain.blocks,(Rectangle){x+7,y+1,24,24},(Stack){list[k].id,1});
+            ItemIcon(&g->landscape,&g->terrain.blocks,(Rectangle){x+7,y+1,24,24},ItemStack(list[k].id,1));
             DrawTextEx(font,list[k].key,(Vector2){x+39,y+4},17,.25f,k==c->selected?gold:WHITE);
             if(k==c->selected) DrawTextEx(font,TextFormat("Tab    %d / %d",k+1,n),(Vector2){x+w-105,y+5},15,.25f,gold);
         }

@@ -1,5 +1,17 @@
 # TerraCore
 
+## Muson ve Akım
+
+[Windows paketini indir](https://github.com/anomalydevv/TerraCore/releases/latest/download/TerraCore-Windows.zip) ve arşivi çıkar. Oyunu **run.bat**, üretim rehberini **Tarif.exe** ile aç.
+
+[Devre kurulumu, yeni tarifler ve kontroller](SURUM.md) · [Mimari kılavuzu](MIMARI.md) · [Mikser ve kazan](MIKSER.md)
+
+![Bobinden pilsiz veya pilli aydınlatmaya](docs/screenshots/current.png)
+
+| `!build home1` | Yağmur ormanı |
+| --- | --- |
+| ![Ahşap ev ve sundurması](docs/screenshots/home1.png) | ![Kapok ağaçları arasında sağanak](docs/screenshots/muson.png) |
+
 ## Oyun içi görüntüler
 
 | Vadi | Şelale |
@@ -41,7 +53,7 @@ Gece zombi ve vampirler yaratıcı modda da görünür. Bu modda saldırmazlar. 
 
 **Yapı tezgâhı** — Çalışma masasında üst sıranın iki köşesine birer demir külçesi, tam ortaya bir çalışma masası koy. Üzerinde testere, çekiç ve çiviler bulunan tezgâhı sağ tıkla aç.
 
-**Yumurtalar** — Yaratıcı modda Tab → Moblar (7) sekmesini aç. Zombi, vampir, inek, domuz, koyun veya tavşan yumurtasını seçip üzerinde iki blok boşluk olan kuru zemine sağ tıkla. Aynı anda yumurtayla 16 düşman ve 16 hayvan çağırabilirsin. Bu canlılar uzaklaşınca kaybolabilir. Çağrılan düşmanlar gündüz de kalır. Yaratıcı modda seni hedef almazlar. Hayatta kalma modunda seni görürlerse yaklaşırlar. Görüşü kaybettiklerinde iki saniyeye kadar son gördükleri yere yönelirler.
+**Yumurtalar** — Yaratıcı modda Tab → Moblar (7) sekmesini aç. Zombi, vampir, inek, domuz, koyun veya tavşan yumurtasını seçip üzerinde iki blok boşluk olan kuru zemine sağ tıkla. Aynı anda yumurtayla 16 düşman ve 16 hayvan çağırabilirsin. Bu canlılar uzaklaşınca kaybolabilir. Zombi ve vampirler, yumurtadan çıkanlar dahil, gündüz alev alıp can kaybeder. Canlılar ve doğma süreleri dünyayla kaydedilir. Yaratıcı modda seni hedef almazlar. Hayatta kalma modunda seni görürlerse yaklaşırlar. Görüşü kaybettiklerinde iki saniyeye kadar son gördükleri yere yönelirler.
 
 **Zaman ve TNT** — Tam gün ve gece döngüsü 9 dakika sürer. TNT yakındaki oyuncuyu ve serbest eşyaları savurur. Mesafe arttıkça kamera daha az sarsılır. Taş ve metal, toprağa göre patlamaya daha dayanıklıdır.
 
@@ -127,10 +139,12 @@ Bu klasördeki `run.bat` doğrudan yanındaki `TerraCore.exe` dosyasını açar.
 
 ## Taşıma hattı
 
+[Demir huni, yön değiştirme, filtre listesi ve yün boyama kılavuzu](MIKSER.md)
+
 1. Yosunu sığ sularda topla ve yakıtla fırında kurut. Yaprak için çam ağacından **Pine leaves** topla.
 2. Aynı yükseklikte iki paralel yatay mil yerleştir. Millerin merkezleri arasında en fazla 16 blok olsun. Araları boş kalsın.
 3. **Mechanical belt** elindeyken iki mile sırayla sağ tıkla. İlk mile tekrar tıklamak seçimi iptal eder. Bir mile motor veya el krankı bağla. Dönüş yönünü değiştirince taşıma yönü de değişir.
-4. Kayışın çıkış ucundan iki blok ileriye sandık koy. **Intake funnel** ile sandığın kayışa bakan yan yüzüne sağ tıkla. Huni uç mil ile sandığın arasındaki boşluğa oturur.
+4. Kayışın çıkış ucundan iki blok ileriye sandık koy. **Demir huni** ile sandığın kayışa bakan yan yüzüne sağ tıkla. Huni uç mil ile sandığın arasındaki boşluğa oturur.
 5. Örneğin tuğla tutarken kayışa sağ tıkla. Boş elle sağ tıklayarak eşyayı geri alabilirsin. Sandığın 30 yuvası dolarsa eşya çıkışta bekler. Sandığı kırmadan önce içini boşalt.
 6. **Wrench** ile kayışa sağ tıklamak kayışı söker. Borunun hedeflediğin yüzüne sağ tıklamak çıkışı açar veya kapatır. Pompaya sağ tıklamak akış yönünü tersine çevirir. Oklar çıkışı gösterir. Tankları üst üste koyduğunda alt tank önce dolar.
 
@@ -140,7 +154,8 @@ Bu klasördeki `run.bat` doğrudan yanındaki `TerraCore.exe` dosyasını açar.
 |---|---|---|---|
 | Anahtar | Demir, boş, demir | Boş, demir, boş | Boş, çubuk, boş |
 | Kayış | 3 kuru yosun | 3 çam yaprağı | Boş |
-| Huni | Kuru yosun, boş, kuru yosun | Kuru yosun, yaprak, kuru yosun | Boş, yaprak, boş |
+| Demir huni | Demir, boş, demir | 3 demir | Boş, demir, boş |
+| Filtre listesi | 3 çubuk | Çubuk, yün, çubuk | 3 çubuk |
 | Sandık | 3 tahta | Tahta, boş, tahta | 3 tahta |
 | 4 tuğla | 2 taş | 2 taş | Boş |
 | Kapı | 2 tahta | 2 tahta | 2 tahta |
@@ -303,6 +318,8 @@ Varsayılan derlemede testler açıktır. Yalnızca motoru derlemek için yapıl
 
 ## Mimari
 
+[Modüller, oyun döngüsü, kare kazan örneği ve testler](MIMARI.md)
+
 `relay_engine` ile `relay_game` ayrı statik kütüphanelerdir. Oyun motora bağlanır. Motorun derlenmesi için yalnızca raylib gerekir. `TerraCore` uygulaması iki kütüphaneyi birleştirir.
 
 | Klasör | Sorumluluk |
@@ -318,7 +335,10 @@ Varsayılan derlemede testler açıktır. Yalnızca motoru derlemek için yapıl
 | `game/src/player/` | Hareket, dayanıklılık ve adım zamanlaması |
 | `game/src/camera/` | Birinci şahıs ve dış kamera davranışları |
 | `game/src/avatar/` | Karakterin kemik ve klip adları, poz seçimi, birinci şahısta başı gizleme |
-| `game/src/world/` ve `game/src/ui/` | Zemin, gökyüzü ve ekran göstergeleri |
+| `game/src/world/` ve `game/src/render/` | Arazi, su, ışık ve gökyüzü |
+| `game/src/workshop/` | Makineler, sıvı tesisatı, taşıma ve üretim |
+| `game/src/interaction/`, `game/src/inventory/` ve `game/src/ui/` | Etkileşim, eşya kuralları ve ekranlar |
+| `game/src/ecology/`, `game/src/audio/` ve `game/src/persistence/` | Canlılar, sesler ve kayıt işlemleri |
 | `assets/` ve `tools/avatar/` | Model, gölgelendiriciler ve Blender üretim araçları |
 | `tests/` | Motor, oyun ve Blender testleri |
 

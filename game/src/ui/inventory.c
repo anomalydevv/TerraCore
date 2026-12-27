@@ -175,29 +175,30 @@ void MoveStack(Stack *hand,Stack *slot,bool one)
         if(!one){ *hand=*slot; *slot=(Stack){0}; }
         return;
     }
-    if(slot->count && slot->id!=hand->id){
+    if(slot->count && !SameStack(*slot,*hand)){
         if(!one){ Stack temp=*slot; *slot=*hand; *hand=temp; }
         return;
     }
     int n=one?1:hand->count;
     if(n>STACK-slot->count) n=STACK-slot->count;
-    slot->id=hand->id;
+    if(!slot->count){ *slot=*hand; slot->count=0; }
     slot->count+=n;
     hand->count-=n;
-    if(!hand->count) hand->id=0;
+    if(!hand->count) *hand=(Stack){0};
 }
 
 static void ReturnStack(Items *it,Stack *s)
 {
-    if(s->count && !(s->count=Collect(it,s->id,s->count))) s->id=0;
+    if(s->count && !(s->count=StoreStack(it->slots,*s))) *s=(Stack){0};
 }
 
 void StowInventory(RelayGame *g)
 {
+    g->inventory.family=0;
     Inventory *a=&g->inventory;
     if(a->origin>=0 && a->origin<CAPACITY && a->hand.count){
         Stack *slot=&g->items.slots[a->origin];
-        if(!slot->count || slot->id==a->hand.id) MoveStack(&a->hand,slot,false);
+        if(!slot->count || SameStack(*slot,a->hand)) MoveStack(&a->hand,slot,false);
     }
     ReturnStack(&g->items,&a->hand);
     a->origin=-1;
@@ -229,13 +230,13 @@ bool MakeResult(Inventory *a,const BlockFactory *f,bool apply)
     int r=GridRecipe(a,f);
     if(r<0 || (recipes[r].bench && !a->near)) return false;
     int id=Product(f,&recipes[r]);
-    if((a->hand.count && a->hand.id!=id) || a->hand.count+recipes[r].amount>STACK) return false;
+    if((a->hand.count && !SameStack(a->hand,ItemStack(id,1))) || a->hand.count+recipes[r].amount>STACK) return false;
     if(apply){
         for(int i=0;i<9;i++){
             Stack *s=&a->grid[i];
             if(s->count && !--s->count) s->id=0;
         }
-        a->hand.id=id;
+        if(!a->hand.count) a->hand=ItemStack(id,0);
         a->hand.count+=recipes[r].amount;
         a->origin=-1;
     }
@@ -244,7 +245,7 @@ bool MakeResult(Inventory *a,const BlockFactory *f,bool apply)
 
 static bool CatalogOpen(const RelayGame *g)
 {
-    return g->player.creative && !g->items.builder && !g->items.active && !g->items.chest && !g->inventory.gear && !g->inventory.crafting;
+    return g->player.creative && !g->items.editingFilter && !g->items.builder && !g->items.active && !g->items.chest && !g->inventory.gear && !g->inventory.crafting;
 }
 
 static void Cell(RelayGame *g,float x,float y,float size,Stack item);
@@ -254,7 +255,7 @@ static void Cell(RelayGame *g,float x,float y,float size,Stack item);
 void ClickCatalog(Inventory *a,int id,bool right)
 {
     if(a->hand.count) a->hand=(Stack){0};
-    else a->hand=(Stack){id,right?STACK:1};
+    else a->hand=ItemStack(id,right?STACK:1);
     a->origin=-1;
 }
 
@@ -262,13 +263,21 @@ void ClickCatalog(Inventory *a,int id,bool right)
 int CatalogGroup(const BlockFactory *f,int id)
 {
     int r=f->byId[id].role;
+    if(r==SHEARS) return 21;
+    if(r==WIRE || r==CABLE || Electric(r)) return 31;
+    if(r==FERN || r==CORAL || r==JUNGLE || r==CANOPY || r==KAPOK) return 42;
+    if(r==BASIN || r==OIL_PAIL) return 32;
+    if(r==MIXER || r==WHISK) return 33;
+    if(Flower(r)) return 42;
+    if(r>=DYE0 && r<=DYE5) return 51;
+    if(r==LAUNCHER) return 21;
     if(ArmorIndex(id)>=0) return 22;
     if(ToolKind(id) || r==WRENCH || r==LIGHTER) return 21;
     if(r==BUCKET || r==WATER_BUCKET || r==LAVA_BUCKET || r==PIPE || r==PUMP || r==TANK) return 32;
-    if(r==SAW || r==HEATER || r==STEAM_ENGINE || r==BOILER || r==MOTOR || r==PRESS || r==FURNACE || r==BENCH || r==BUILDER) return 33;
+    if(r==FAN || r==SAW || r==HEATER || r==STEAM_ENGINE || r==BOILER || r==MOTOR || r==PRESS || r==FURNACE || r==BENCH || r==BUILDER) return 33;
     if(IsMachine(r) && r!=GLASS) return 31;
     if(IsEgg(r)) return r<=VAMPIRE_EGG?61:62;
-    if(r==DEPOT || r==BELT || r==FUNNEL || r==CHEST) return 34;
+    if(r==FILTER_LIST || r==DEPOT || r==BELT || r==FUNNEL || r==CHEST) return 34;
     if(r==WOOD || r==PLANK || r==DOOR || (r>=JOINERY0 && r<=JOINERY9)) return 12;
     if(r==IRON_BLOCK || r==TITANIUM_BLOCK) return 14;
     if(r==STONE || r==MASONRY || (r>=PILLAR0 && r<=PILLAR9) || (r>=ASHLAR && r<=ROSETTE)) return 11;
@@ -312,6 +321,66 @@ static void CategoryIcon(int index,float x,float y)
     }
 }
 
+typedef struct { int icon,first,last; const char *title; } CatalogFamily;
+static const CatalogFamily families[]={
+    {DYE0,DYE0,DYE5,"Boya tozları"}, {WOOL,FLEECE0,FLEECE5,"Yünler"},
+    {BED,QUILT0,QUILT5,"Yataklar"}, {BLOOM0,BLOOM0,BLOOM11,"Çiçekler"},
+    {PILLAR0,PILLAR0,PILLAR9,"Taş işçiliği"}, {JOINERY0,JOINERY0,JOINERY9,"Ahşap işçiliği"}
+};
+
+static const CatalogFamily *Family(int role)
+{
+    for(unsigned i=0;i<sizeof families/sizeof *families;i++){
+        const CatalogFamily *group=&families[i];
+        if(role==group->icon || (role>=group->first && role<=group->last)) return group;
+    }
+    return NULL;
+}
+
+void SelectTemplate(Inventory *a,const BlockFactory *f,int id,bool right)
+{
+    const CatalogFamily *group=Family(f->byId[id].role);
+    if(!a->family && group && !a->hand.count){a->family=group->icon;return;}
+    ClickCatalog(a,id,right);
+    a->family=0;
+}
+
+static void FamilyPanel(RelayGame *g,const CatalogFamily *group,bool draw,bool right)
+{
+    Inventory *a=&g->inventory;
+    const BlockFactory *f=&g->terrain.blocks;
+    bool back=Over(368,124,94,44);
+    int extra=group->first!=group->icon;
+    int count=group->last-group->first+1+extra;
+    if(draw){
+        Rect(368,124,94,44,back?(Color){63,85,76,255}:(Color){36,51,50,255});
+        Label("<  Geri",381,135,18,gold);
+        Label(group->title,480,134,20,paper);
+        Label(TextFormat("%d seçenek",count),875,137,16,dim);
+        Label("Geri dönmek için Backspace",370,493,16,dim);
+    }else if(back){a->family=0;return;}
+    for(int i=0;i<count;i++){
+        int id=f->id[i?group->first+i-extra:group->icon];
+        float x=368+205*(i%3),y=184+71*(i/3);
+        bool hot=Over(x,y,197,64);
+        if(draw){
+            Rect(x,y,197,64,hot?(Color){42,87,78,255}:(Color){36,48,48,255});
+            Cell(g,x+5,y+5,54,ItemStack(id,1));
+            const char *name=ItemName(f,id);
+            float size=16;
+            while(size>10 && MeasureTextEx(face,name,size,.38f).x>128) size--;
+            Label(name,x+64,y+30-size*.5f,size,hot?gold:paper);
+            if(hot) Rect(x,y+62,197,2,gold);
+        }else if(hot){SelectTemplate(a,f,id,right);return;}
+    }
+}
+
+static int CatalogOrder(const BlockFactory *f,int id)
+{
+    const CatalogFamily *group=Family(f->byId[id].role);
+    return group?(int)(group-families):CatalogGroup(f,id);
+}
+
 static void CatalogGrid(RelayGame *g,bool draw,bool right)
 {
     static const char *tabs[]={"Tümü","Bloklar","Ekipman","Teknoloji","Doğa","Diğer","Moblar"};
@@ -353,11 +422,16 @@ static void CatalogGrid(RelayGame *g,bool draw,bool right)
             if(on) Rect(x,115,85,2,gold);
         }else if(hot){
             a->category=i;
-            a->filter=a->page=0;
+            a->family=a->filter=a->page=0;
             return;
         }
     }
-    if(!a->category && draw) Label("Tüm eşyalar",369,133,17,paper);
+    const CatalogFamily *open=Family(a->family);
+    if(open){FamilyPanel(g,open,draw,right);return;}
+    if(!a->category && draw){
+        Label("Tüm eşyalar",369,133,17,paper);
+        Label("+   Seçenekleri aç",831,134,15,gold);
+    }
     if(a->category) for(int i=0;i<5 && sub[a->category][i];i++){
         const char *title=sub[a->category][i];
         float x=369+104*i;
@@ -375,6 +449,9 @@ static void CatalogGrid(RelayGame *g,bool draw,bool right)
     int list[256],count=0;
     for(int id=1;id<256;id++){
         if(!CatalogItem(f,id)) continue;
+        int role=f->byId[id].role;
+        const CatalogFamily *family=Family(role);
+        if(family && family->icon!=role) continue;
         int group=CatalogGroup(f,id);
         if(a->category && group/10!=a->category) continue;
         if(a->filter && group%10!=a->filter) continue;
@@ -382,8 +459,8 @@ static void CatalogGrid(RelayGame *g,bool draw,bool right)
     }
     // Stable material groups keep the pillar, stonework and joinery sets together.
     for(int i=1;i<count;i++){
-        int value=list[i],group=CatalogGroup(f,value),j=i;
-        while(j && CatalogGroup(f,list[j-1])>group){list[j]=list[j-1];j--;}
+        int value=list[i],group=CatalogOrder(f,value),j=i;
+        while(j && CatalogOrder(f,list[j-1])>group){list[j]=list[j-1];j--;}
         list[j]=value;
     }
     enum { COLS=13, PER_PAGE=COLS*6 };
@@ -398,12 +475,17 @@ static void CatalogGrid(RelayGame *g,bool draw,bool right)
         float x=368+47*(i%COLS),y=171+47*(i/COLS);
         int id=list[i+PER_PAGE*a->page];
         if(draw){
-            Cell(g,x,y,44,(Stack){id,1});
+            Cell(g,x,y,44,ItemStack(id,1));
+            if(Family(f->byId[id].role)){
+                Rect(x+28,y+28,16,16,(Color){24,43,40,255});
+                Rect(x+31,y+35,10,2,gold);
+                Rect(x+35,y+31,2,10,gold);
+            }
             if(a->hand.count && Over(x,y,44,44)) Rect(x,y,44,44,(Color){215,65,43,155});
-        }else if(Over(x,y,44,44)){ClickCatalog(a,id,right);return;}
+        }else if(Over(x,y,44,44)){SelectTemplate(a,f,id,right);return;}
     }
     if(draw){
-        Label(TextFormat("%d eşya",count),369,492,16,gold);
+        Label(TextFormat("%d yuva",count),369,492,16,gold);
         if(!count) Label("Bu kategoride eşya yok.",369,182,17,dim);
         if(pages>1){
             Label("Tekerlek veya ok tuşları",468,492,16,dim);
@@ -458,7 +540,7 @@ static void DesignPanel(RelayGame *g,bool draw,bool right)
     for(int i=0;i<count;i++){
         int id=Design(f,input->id,i);
         float x=355+i%5*86,y=213+i/5*(size+5);
-        if(draw) Cell(g,x,y,size,(Stack){id,!!id});
+        if(draw) Cell(g,x,y,size,ItemStack(id,!!id));
         else if(id && Over(x,y,size,size)){
             a->designNotice=BuildChoice(&g->items,input,f,i)?1.3f:-2.5f;
             return;
@@ -478,11 +560,12 @@ void UpdateInventory(RelayGame *g)
     const BlockFactory *f=&g->terrain.blocks;
     Layout(a,CatalogOpen(g));
     if(wide){
-        a->page-=(int)GetMouseWheelMove();
-        if(IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_PAGE_DOWN)) a->page++;
-        if(IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_PAGE_UP)) a->page--;
+        if(a->family && IsKeyPressed(KEY_BACKSPACE)) a->family=0;
+        if(!a->family) a->page-=(int)GetMouseWheelMove();
+        if(!a->family && (IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_PAGE_DOWN))) a->page++;
+        if(!a->family && (IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_PAGE_UP))) a->page--;
         for(int i=0;i<7;i++) if(IsKeyPressed(KEY_ONE+i)){
-            a->category=i; a->filter=a->page=0;
+            a->category=i; a->family=a->filter=a->page=0;
         }
     }
     if(it->builder){
@@ -491,7 +574,22 @@ void UpdateInventory(RelayGame *g)
     }else a->designNotice=0;
     bool press=IsMouseButtonPressed(MOUSE_LEFT_BUTTON);
     bool right=IsMouseButtonPressed(MOUSE_RIGHT_BUTTON);
-    if(!it->builder && !it->active && !it->chest && press && Over(24,12,g->player.creative?370:250,40)){
+    if(it->editingFilter){
+        Stack *list=it->slots+it->selected;
+        if(list->id!=f->id[FILTER_LIST] || !list->count){ it->editingFilter=false; return; }
+        if(!press && !right) return;
+        for(int i=0;i<FILTER_SIZE;i++) if(Over(354+78*(i%5),122+76*(i/5),65,65)){
+            list->allow[i]=0;
+            return;
+        }
+        int slot=UnderSlot();
+        if(slot<0 || !it->slots[slot].count) return;
+        int id=it->slots[slot].id;
+        if(id==f->id[FILTER_LIST] || memchr(list->allow,id,FILTER_SIZE)) return;
+        for(int i=0;i<FILTER_SIZE;i++) if(!list->allow[i]){ list->allow[i]=id; return; }
+        return;
+    }
+    if(!it->editingFilter && !it->builder && !it->active && !it->chest && press && Over(24,12,g->player.creative?370:250,40)){
         StowInventory(g);
         a->crafting=g->player.creative && cursor.x>=278;
         a->gear=!a->crafting && cursor.x>=144 && !a->hand.count;
@@ -593,11 +691,11 @@ void DrawInventory(RelayGame *g)
     a->hover=0;
     DrawRectangle(0,0,GetScreenWidth(),GetScreenHeight(),Fade(BLACK,.48f));
     Rect(0,0,wide?1000:816,wide?550:448,(Color){20,28,29,253});
-    bool creative=g->player.creative && !it->builder && !it->active && !it->chest;
-    Label(it->builder?"Yapı tezgâhı":it->chest?"Sandık":it->active?"Fırın":creative?"Yaratıcı":"Envanter",24,15,22,
+    bool creative=g->player.creative && !it->editingFilter && !it->builder && !it->active && !it->chest;
+    Label(it->editingFilter?"Filtre listesi":it->builder?"Yapı tezgâhı":it->chest?"Sandık":it->active?"Fırın":creative?"Yaratıcı":"Envanter",24,15,22,
           a->gear || (creative && a->crafting)?dim:paper);
     if(creative) Label("Üretim",284,15,22,a->crafting?paper:dim);
-    if(!it->builder && !it->active && !it->chest) Label("Ekipman",145,15,22,a->gear?paper:dim);
+    if(!it->editingFilter && !it->builder && !it->active && !it->chest) Label("Ekipman",145,15,22,a->gear?paper:dim);
     Label("TAB   Kapat",wide?884:700,19,16,dim);
     Rect(24,53,wide?952:768,1,(Color){65,72,70,255});
     Rect(a->gear?145:creative && a->crafting?284:24,51,85,2,gold);
@@ -619,7 +717,7 @@ void DrawInventory(RelayGame *g)
         const char *labels[]={"Head","Body","Legs","Feet"};
         for(int i=0;i<4;i++){
             Label(labels[i],710,81+i*76,14,dim);
-            Cell(g,710,101+i*76,52,(Stack){it->equipped[i],!!it->equipped[i]});
+            Cell(g,710,101+i*76,52,ItemStack(it->equipped[i],!!it->equipped[i]));
         }
     }else{
         Label("Çanta",24,70,19,paper);
@@ -633,7 +731,20 @@ void DrawInventory(RelayGame *g)
         Label(TextFormat("%d / 23",used),248,73,15,dim);
         Label("Hızlı erişim",24,316,18,paper);
         Rect(24+it->selected*41,391,38,2,gold);
-        if(it->builder){
+        if(it->editingFilter){
+            Stack list=it->slots[it->selected];
+            int count=0;
+            for(int i=0;i<FILTER_SIZE;i++){
+                int id=list.allow[i];
+                count+=!!id;
+                Cell(g,354+78*(i%5),122+76*(i/5),65,ItemStack(id,!!id));
+            }
+            Label("İzin verilen eşyalar",354,78,21,paper);
+            Label(TextFormat("%d / 10",count),676,80,18,gold);
+            Label("Çantadan seç. Eşyan sende kalır.",354,289,18,paper);
+            Label("Listeden çıkarmak için simgeye tıkla.",354,318,17,dim);
+            Label(count==10?"Liste dolu. Önce bir simgeyi kaldır.":count?"Tab ile kapat, huniye sağ tıkla.":"Boş liste hiçbir eşyayı geçirmez.",354,365,17,gold);
+        }else if(it->builder){
             DesignPanel(g,true,false);
         }else if(it->chest){
             int occupied=0;
@@ -675,7 +786,7 @@ void DrawInventory(RelayGame *g)
             int out=Product(f,recipe);
             bool can=MakeResult(a,f,false);
             Rect(601,165,184,82,can?(Color){92,85,60,255}:(Color){47,50,49,255});
-            ItemIcon(&g->landscape,f,Box(604,182,48,48),(Stack){out,recipe->amount});
+            ItemIcon(&g->landscape,f,Box(604,182,48,48),ItemStack(out,recipe->amount));
             Label(out==f->id[BENCH]?"Çalışma masası":ItemName(f,out),655,177,15,paper);
             Label(can?"Üret":recipe->bench&&!a->near?"Masa gerekli":"Elini boşalt",655,203,14,can?gold:dim);
         }else Label("Malzemeleri diz",614,190,16,dim);
@@ -692,7 +803,8 @@ void DrawInventory(RelayGame *g)
         }
     }
     else if(a->hover){
-        const char *name=ItemName(f,a->hover);
+        const CatalogFamily *group=wide && cursor.x>=368 && !a->family?Family(f->byId[a->hover].role):NULL;
+        const char *name=group?group->title:ItemName(f,a->hover);
         float w=MeasureTextEx(face,name,16,.38f).x+18;
         float x=fminf(cursor.x+9,(wide?994:810)-w);
         Rect(x,cursor.y-31,w,26,(Color){8,12,11,253});

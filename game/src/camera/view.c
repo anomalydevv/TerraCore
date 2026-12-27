@@ -10,7 +10,7 @@ ViewRig NewViewRig(void)
 
 void StepView(ViewRig *rig, const Player *p, Controls input, float dt)
 {
-    rig->pitch -= input.look.y*.003f;
+    rig->pitch -= input.look.y*.00185f;
     if (p->firstPerson) {
         rig->pitch = Clamp(rig->pitch, -1.51f, 1.46f);
     } else {

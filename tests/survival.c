@@ -1,4 +1,4 @@
-#include "world/session.h"
+#include "persistence/session.h"
 #include "ui/inventory.h"
 #include "raymath.h"
 #include <stdio.h>
@@ -26,12 +26,12 @@ int main(int argc,char **argv)
     BlockFactory *f=&t->blocks;
     const unsigned char *id=f->id;
     Inventory *inv=&g.inventory;
-    for(int i=0;i<4;i++) inv->grid[i+i/2]=(Stack){id[PLANK],1};
+    for(int i=0;i<4;i++) inv->grid[i+i/2]=ItemStack(id[PLANK],1);
     CHECK(MakeResult(inv,f,true) && inv->hand.id==id[BENCH]);
     inv->hand=(Stack){0};
     for(int i=0;i<2;i++){
         int block=id[i?TITANIUM_BLOCK:IRON_BLOCK];
-        for(int j=0;j<9;j++) inv->grid[j]=(Stack){28+i,1};
+        for(int j=0;j<9;j++) inv->grid[j]=ItemStack(28+i,1);
         inv->near=false;
         CHECK(!MakeResult(inv,f,true) && inv->grid[8].count);
         inv->near=true;
@@ -61,13 +61,13 @@ int main(int argc,char **argv)
     GenerateChunk(t,64,80);
     CHECK(BlockAt(t,78,60,80)==id[SAND] && BlockAt(t,78,61,80)==id[GRAVEL]);
     CHECK(!BlockAt(t,78,64,80) && !BlockAt(t,78,65,80));
-    g.items.slots[0]=(Stack){id[CACTUS],3};
+    g.items.slots[0]=ItemStack(id[CACTUS],3);
     CHECK(!CanPlace(&g.items,t,p,70,60,70));
     t->cells[70][70][59]=id[SAND];
     CHECK(CanPlace(&g.items,t,p,70,60,70));
     CHECK(EditBlock(scene,t,70,60,70,id[CACTUS]));
     CHECK(CanPlace(&g.items,t,p,70,61,70));
-    g.items.slots[0]=(Stack){id[KELP],3};
+    g.items.slots[0]=ItemStack(id[KELP],3);
     t->water[71][70][60]=t->water[71][70][61]=WATER_SOURCE;
     CHECK(EditBlock(scene,t,71,60,70,id[KELP]));
     CHECK(CanPlace(&g.items,t,p,71,61,70));
@@ -121,7 +121,7 @@ int main(int argc,char **argv)
     kiln->input=g.items.drops[0].stack;
     StepKilns(&g.items,f,3);
     CHECK(!kiln->output.count);
-    kiln->fuel=(Stack){id[PLANK],1};
+    kiln->fuel=ItemStack(id[PLANK],1);
     StepKilns(&g.items,f,2.1f);
     CHECK(kiln->output.id==id[COOKED_FISH] && !kiln->input.count);
     p->health=.5f;p->hunger=.64f;
@@ -156,10 +156,12 @@ int main(int argc,char **argv)
     StepNight(life,p,Vector3Zero(),.02f);
     Hunter *a=life->night.enemies;
     CHECK(a->hp>0);
-    for(int tick=0;tick<200;tick++) StepNight(life,p,Vector3Zero(),.05f);
+    for(int tick=0;tick<300;tick++) StepNight(life,p,Vector3Zero(),.05f);
     CHECK(a[1].hp>0 && p->health==1);
     life->daylight=1;
-    for(int tick=0;tick<40;tick++) StepNight(life,p,Vector3Zero(),.05f);
+    StepNight(life,p,Vector3Zero(),.25f);
+    CHECK(a[0].burning && a[1].burning && a[0].hp>0 && a[0].fade==1);
+    for(int tick=0;tick<65;tick++) StepNight(life,p,Vector3Zero(),.05f);
     CHECK(!a[0].hp && !a[1].hp);
     CHECK(Hatch(life,p,96,60,94,VAMPIRE_EGG));
     CHECK(!Hatch(life,p,96,60,94,ZOMBIE_EGG));

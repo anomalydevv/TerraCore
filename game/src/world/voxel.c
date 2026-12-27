@@ -119,13 +119,34 @@ static Column Land(const Terrain *t,int x,int z)
         if(bank<34 && dist>16){
             float inland=SmoothStep(20,34,height);
             float reach=cosf((b+65)*.016f)+.21f*Signed(s+119,x,z,100);
-            int lift=reach>.81f && inland>.22f ? 5:0;
+            // Keep falls in high catchments, cutting a plunge pool downstream.
+            float brink=reach+.026f*Signed(s+273,x,z,9);
+            // Select a whole reach, never individual cells. Boundaries between
+            // reaches are at the trough of the cosine, away from any lip.
+            float apron=1;
+            if(t->rareFalls){
+                int channel=(int)roundf(curve/319);
+                int section=(int)roundf((b+65)*.016f/(2*PI));
+                if(Hash(s+302,channel,section)%4) brink=-1;
+                apron=SmoothStep(.60f,.85f,brink)*SmoothStep(.03f,.30f,inland);
+                height+=apron*(1.25f+.7f*spur);
+            }
+            int lift=brink>.81f && inland>.22f && rough>-.78f ? 5:0;
             level+=lift;
-            float bed=level-3.8f+detail*.63f;
+            float basinDepth=lift?0:2.1f*SmoothStep(.65f,.82f,brink)*inland;
+            float bed=level-3.8f+detail*.63f-basinDepth;
+            if(t->rareFalls){
+                width*=1-apron*(.27f-.12f*spur);
+                bed+=apron*(1.3f+.47f*rough);
+            }else if(lift) width*=.88f+.1f*spur;
             float slope=SmoothStep(width-1,width+4,bank);
             float cut=Lerp(bed,level+1.6f,slope);
             height=Lerp(fminf(height,cut),height,valley);
             if(lift && bank<width+4) height=Lerp(cut,height,SmoothStep(width+1,width+4,bank));
+            if(t->rareFalls && apron>0){
+                float shoulder=SmoothStep(width-1,width+3,bank)*(1-SmoothStep(width+3,width+12,bank));
+                height=Lerp(height,fmaxf(height,SEA_LEVEL+6+rough*1.3f),shoulder*apron);
+            }
         }
         int h=Clamp(roundf(height),2,HEIGHT-4);
         float scree=Noise(s+84,x,z,13)+.13f*detail;
@@ -202,7 +223,7 @@ bool RecordChange(Terrain *t,int x,int y,int z,int id)
     t->revision++;
     Change **slot=&t->changes[Bucket(x,z)];
     for(Change *e=*slot;e;e=e->next)
-        if(e->x==x && e->y==y && e->z==z){MemFree(e->storage); e->storage=NULL; e->jets=0; e->temperature=e->pressure=0; e->id=id; e->state=0; e->falling=false; return true;}
+        if(e->x==x && e->y==y && e->z==z){MemFree(e->storage); e->storage=NULL; e->connected=e->powered=e->shorted=false; e->jets=0; e->temperature=e->pressure=0; e->id=id; e->state=0; e->falling=false; return true;}
     Change *e=MemAlloc(sizeof *e);
     if(!e) return false;
     *e=(Change){.x=x,.y=y,.z=z,.id=id,.next=*slot};
@@ -272,6 +293,7 @@ static int Mineral(unsigned seed,int x,int y,int z)
     if(y<1 || y>36) return STONE;
     int u=x+y/2,v=z-y/3;
     unsigned vein=Hash(seed+271+(y/3)*97,u/3-(u%3<0),v/3-(v%3<0))%1000;
+    if(vein>=153 && vein<181 && y>=4 && y<24 && Hash(seed+y*79,x,z)%100<61) return ZINC;
     if(vein>=153 || Hash(seed+y*79,x,z)%100>=57) return STONE;
     if(vein<57) return y>=7?COAL:STONE;
     if(vein<95) return y>=5 && y<=28?COPPER:STONE;
@@ -298,6 +320,11 @@ static void CavernDetails(unsigned char *col,const unsigned char *id,unsigned se
         else if(r%12==0) col[low]=id[STALAGMITE];
         if((r>>9)%10==0) col[y-1]=id[STALACTITE];
     }
+}
+
+static bool JungleSite(const Terrain *t,int x,int z)
+{
+    return !t->legacy && hypotf(x-SIDE/2,z-SIDE/2)>29 && Noise(t->seed+394,x,z,77)>.63f;
 }
 
 void GenerateChunk(Terrain *t,int ox,int oz)
@@ -338,7 +365,24 @@ void GenerateChunk(Terrain *t,int ox,int oz)
 
             col[y]=id[y<h-land.depth ? mineral : (y==h-1 ? land.surface : land.subsoil)];
         }
-        if(!t->legacy) CavernDetails(col,id,seed,x,z,h);
+        if(!t->legacy){
+            CavernDetails(col,id,seed,x,z,h);
+            if(Noise(seed+339,x,z,10)>.835f){
+                int bed=4+(int)(Noise(seed+340,x,z,22)*8);
+                for(int y=bed;y<bed+2 && y<h-3;y++) if(col[y]==id[STONE]) col[y]=id[OIL];
+            }
+            if(h<=SEA_LEVEL-3){
+                if(Noise(seed+342,x,z,8)>.855f){col[h-1]=id[OIL];continue;}
+                if(Noise(seed+345,x,z,11)>.58f && Hash(seed+343,x,z)%6==0){col[h]=id[CORAL];continue;}
+            }
+            if(h>level && hypotf(x-SIDE/2,z-SIDE/2)>32 && Hash(seed+341,x,z)%(land.surface==SAND?1800:9900)==0){
+                col[h-1]=id[OIL];continue;
+            }
+            if(h>=level && col[h-1]==id[GRASS] && JungleSite(t,x,z)){
+                col[h-1]=id[JUNGLE];
+                if(Hash(seed+344,x,z)%7==0) col[h]=id[FERN];
+            }
+        }
         if(!t->legacy && land.surface==SAND && land.depth==4 && h>SEA_LEVEL+2 && col[h-1]==id[SAND] &&
            Hash(seed+312,x,z)%39==0){
             int tall=t->watersheds?1+Hash(seed+313,x,z)%4:1;
@@ -358,32 +402,44 @@ void GenerateChunk(Terrain *t,int ox,int oz)
         unsigned r=Hash(seed+13,x,z);
         if(!TreeSite(seed,x,z,r) || hypotf(x-c,z-c)<11 || (z<c && c-z<24 && fabsf((float)(x-c))<6)) continue;
         Column land=Land(t,x,z);
-        if(Hash(seed+77,x,z)%100>=land.density) continue;
+        bool broad=land.surface==GRASS && JungleSite(t,x,z);
+        if(Hash(seed+77,x,z)%100>=(broad?96:land.density)) continue;
         int h=land.height;
         int tip=h+10+(r>>9)%7;
         if(h<SEA_LEVEL || tip>=(t->legacy?47:HEIGHT-1)) continue;
         for(int y=h;y<=tip;y++){
             int d=tip-y;
             float radius=y<h+4 ? 0 : .45f+2.95f*powf((float)d/(tip-h-4),.79f);
-            if(d%3==1) radius*=.69f;
+            if(broad) radius=d<5?(d==0?1.5f:d==4?2.5f:3.85f):0;
+            else if(d%3==1) radius*=.69f;
             for(int i=-4;i<=4;i++) for(int j=-4;j<=4;j++){
                 int a=x+i-wx,b=z+j-wz;
                 if((unsigned)a>=CHUNK || (unsigned)b>=CHUNK) continue;
                 unsigned char *cell=&t->cells[ox+a][oz+b][y];
-                if(t->water[ox+a][oz+b][y] || (*cell && *cell!=id[NEEDLES])) continue;
-                if(!i && !j && d>1){ *cell=id[WOOD]; continue; }
+                if(t->water[ox+a][oz+b][y] || (*cell && *cell!=id[NEEDLES] && *cell!=id[CANOPY] && *cell!=id[FERN])) continue;
+                if(!i && !j && d>1){ *cell=id[broad?KAPOK:WOOD]; continue; }
                 unsigned noise=Hash(seed+y,x+i,z+j);
                 float branch=.42f*cosf(5*atan2f(j,i)+.72f*d+(r%71));
                 if(radius && hypotf(i,j)<=fminf(3.95f,radius+branch+(noise%101)*.009f-.36f))
-                    *cell=id[NEEDLES];
+                    *cell=id[broad?CANOPY:NEEDLES];
             }
+        }
+    }
+    for(int a=0;a<CHUNK;a++) for(int b=0;b<CHUNK;b++){
+        unsigned seedling=Hash(seed+424,wx+a,wz+b);
+        if(seedling%28) continue;
+        unsigned char *col=t->cells[ox+a][oz+b];
+        for(int h=HEIGHT-2;h>0;h--) if(col[h]){
+            if(col[h]==id[GRASS] && !t->water[ox+a][oz+b][h+1])
+                col[h+1]=id[BLOOM0+(seedling/28)%12];
+            break;
         }
     }
     for(Change *e=t->changes[Bucket(wx,wz)];e;e=e->next)
         if((unsigned)(e->x-wx)<CHUNK && (unsigned)(e->z-wz)<CHUNK){
             int x=e->x-t->ox,z=e->z-t->oz;
             t->cells[x][z][e->y]=e->id==WATER_EDIT?AIR:e->id;
-            t->water[x][z][e->y]=(e->id==WATER_EDIT || e->id==id[KELP])?WATER_SOURCE:0;
+            t->water[x][z][e->y]=(e->id==WATER_EDIT || e->id==id[CORAL] || e->id==id[KELP])?WATER_SOURCE:0;
             WakeWater(t,x,z);
             t->loose=true;
         }
@@ -401,11 +457,11 @@ bool GenerateTerrain(Terrain *t,uint32_t seed)
     memset(t,0,sizeof(*t));
     if(!LoadBlocks(&t->blocks,"assets/blocks.json")) return false;
     t->seed=seed;
-    t->watersheds=true;
+    t->watersheds=t->rareFalls=true;
     GenerateRegion(t);
     int c=SIDE/2;
     int y=HEIGHT;
-    while(y && !t->cells[c][c][y-1]) --y;
+    while(y && (!t->cells[c][c][y-1] || Flower(t->blocks.byId[t->cells[c][c][y-1]].role))) --y;
     t->spawn=(Vector3){(c+.5f)*BLOCK,y*BLOCK,(c+.5f)*BLOCK};
     return true;
 }
@@ -427,7 +483,7 @@ bool Occupied(const Terrain *t,Vector3 p,float r,float height)
         int id=BlockAt(t,x,y,z);
         if(!id) continue;
         int role=t->blocks.byId[id].role;
-        if(role==SAPLING || role==LAVA || CavePart(role) || role==TORCH || role==KELP) continue;
+        if(Flower(role) || role==SAPLING || role==LAVA || CavePart(role) || role==TORCH || Oil(role) || role==FERN || role==CORAL || role==KELP) continue;
         if(role==DEPOT && p.y+eps>=(y+DEPOT_HEIGHT)*BLOCK) continue;
         if(IsDoor(role)){
             Change *base=CellEdit(t,x,y-(role==DOOR_TOP),z);

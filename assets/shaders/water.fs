@@ -1,6 +1,8 @@
 #version 330
 in vec3 pos;
 in vec4 info;
+in float sunlight;
+uniform sampler2D waveNoise;
 in vec2 world,ripple;
 uniform vec3 sun;
 uniform float time,day,clockTime;
@@ -37,46 +39,56 @@ void main(){
         return;
     }
     vec3 view=normalize(eye-pos);
-    vec2 p=world+ripple*.7;
-    vec2 wave=ripple+.054*cos(p*vec2(5.,7.)+time*vec2(2.,-1.7))
-                       +.026*sin(p.yx*14.+time*2.7);
-    vec3 n=normalize(vec3(wave.x,1.,wave.y));
-    if(info.a<.5) n=normalize(normalize(cross(dFdx(pos),dFdy(pos)))+.14*n);
-    float edge=1.-abs(dot(view,n));
-    float fresnel=.055+.79*edge*edge*edge*edge;
-    vec3 reflected=reflect(-view,n);
-    vec3 sky=mix(vec3(.8,.89,.95),vec3(.23,.53,.83),clamp(reflected.y*1.6,0.,1.));
-    vec3 water=mix(vec3(.09,.56,.57),vec3(.015,.17,.29),smoothstep(0.,.85,info.b));
-    vec3 color=mix(water,sky,fresnel);
-    float glint=exp2(404.*(dot(reflected,sun)-1.));
-    color+=vec3(1.,.86,.61)*glint*1.65;
-    float ambient=.06+info.r*mix(.24,1.,day);
-    float fire=info.g*info.g;
-    color*=ambient+.64*fire;
-    color+=vec3(.52,.32,.11)*fire*(.36+wave.x*2.);
-    if(info.a<.5){
-        float stripe=dot(world,vec2(1.23,.96));
-        float flow=sin(47.*stripe+2.*sin(pos.y*7.+time*5.+stripe*9.));
-        float trickle=sin(91.*stripe+pos.y*8.+time*10.);
-        float streak=pow(max(0.,.52*flow+.48*trickle),3.);
-        color+=vec3(.23,.47,.59)*(.25+streak)*(.12+ambient+fire);
-    }
+    // Two advected layers of the existing filtered noise tile. The coarse
+    // layer bends the fine crests so there is no regular checkerboard.
     float range=distance(eye,pos);
-    if(info.a>.5){
-        float crest=sin(dot(world,vec2(6.72,4.24))+time*1.8+wave.y*14.);
-        float foam=(1.-smoothstep(.13,.26,info.b))*smoothstep(.79,1.,crest);
-        color=mix(color,vec3(.81,.96,.97)*ambient,.40*foam);
+    vec2 swell=texture(waveNoise,(world*1.52+vec2(-.82,.34)*time)/256.).rg-.5;
+    vec2 detail=texture(waveNoise,(world.yx*6.3+swell*1.6+vec2(.84,-1.43)*time)/256.).rg-.5;
+    vec2 wave=ripple+.121*swell+.064*detail;
+    vec3 n=normalize(vec3(wave.x,1.,wave.y));
+    bool curtain=info.a<.5;
+    if(curtain){
+        vec3 side=normalize(cross(dFdx(pos),dFdy(pos)));
+        n=normalize(side+.16*n);
+    }
+    float edge=1.-abs(dot(view,n));
+    float fresnel=.024+.91*edge*edge*edge*edge*edge;
+    vec3 reflected=reflect(-view,n);
+    vec3 sky=mix(vec3(.83,.89,.94),vec3(.19,.49,.84),clamp(reflected.y*1.54,0.,1.));
+    float depth=smoothstep(.08,.92,info.b);
+    vec3 water=mix(vec3(.073,.56,.51),vec3(.009,.136,.246),depth);
+    float fire=info.g*info.g;
+    float ambient=.052+info.r*mix(.21,.84,day)+.14*sunlight;
+    float facing=max(dot(reflected,sun),0.);
+    float glint=exp2(340.*(facing-1.))*sunlight;
+    vec3 color=mix(water*(1.+.16*swell.x),sky,fresnel)*(ambient+.53*fire);
+    color+=vec3(1.,.82,.56)*glint*1.9+vec3(.52,.30,.10)*fire*(.5+wave.x*1.65);
+    float foam=0.;
+    if(curtain){
+        float across=dot(world,vec2(1.05,.97));
+        vec2 stream=vec2(across*9.,pos.y*1.52+time*3.9);
+        vec2 threads=texture(waveNoise,(stream+vec2(swell.x*.7,0.))/256.).rg;
+        float spray=texture(waveNoise,(stream*vec2(3.8,1.69)+threads)/256.).r;
+        foam=smoothstep(.28,.94,.58*threads.x+.42*spray);
+        color=mix(color,vec3(.33,.72,.77)*ambient,.30+.36*threads.y);
+        color+=vec3(.07,.085,.09)*sunlight*threads.x;
+    }else{
+        float shore=1.-smoothstep(.12,.32,info.b);
+        foam=shore*smoothstep(.17,.62,detail.x+swell.y+.8*wave.x);
+        color+=sunlight*vec3(.12,.15,.12)*shore*smoothstep(.15,.46,detail.y);
         if(view.y<0.){
             float internal=1.-smoothstep(.58,.74,abs(dot(n,view)));
             color=mix(vec3(.48,.86,.93),vec3(.018,.23,.28),internal)*ambient;
         }
     }
+    color=mix(color,vec3(.84,.97,.99)*ambient,.68*foam);
     float mist=smoothstep(23.,41.,length(eye.xz-pos.xz));
     vec3 haze=mix(vec3(.17,.25,.41),vec3(.82,.87,.89),day);
     if(view.y<0. && info.a>.5) haze=vec3(.014,.28,.35)*(.1+.9*day);
     haze=mix(haze,vec3(.014,.016,.018),caveFog);
     mist=mix(mist,smoothstep(3.,18.,range)*(1.-.62*smoothstep(.14,.91,max(info.g,info.r*day))*(1.-smoothstep(24.,43.,range))),caveFog);
     color=mix(color,haze,mist);
-    float alpha=clamp(.23+.52*info.b+fresnel*.63+.22*glint,.29,.92);
+    float alpha=clamp(.22+.51*info.b+fresnel*.61+.24*glint+.35*foam,.29,.94);
+    alpha*=1.-smoothstep(34.,43.,range);
     finalColor=vec4(color,mix(min(.29,alpha),alpha,smoothstep(.32,1.6,range)));
 }

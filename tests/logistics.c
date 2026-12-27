@@ -1,4 +1,4 @@
-#include "world/session.h"
+#include "persistence/session.h"
 #include "ui/inventory.h"
 #include "raymath.h"
 #include <stdio.h>
@@ -22,7 +22,7 @@ static bool Put(int x,int y,int z,int r,int axis){
 static void Click(int x,int y,int z,int held){
     p->position=(Vector3){(x+.5f)*BLOCK,(y+.5f)*BLOCK-.707f,(z+3.25f)*BLOCK};
     p->firstPerson=true;
-    it->slots[0]=held?(Stack){t->blocks.id[held],1}:(Stack){0};
+    it->slots[0]=held?ItemStack(t->blocks.id[held],1):(Stack){0};
     p->carried=it->slots[0].id;
     Vector3 eye=p->position;
     eye.y+=.707f;
@@ -58,7 +58,7 @@ int main(void){
     CHECK(it->builder);
     it->builder=false;
     for(int k=0;k<2;k++){
-        Stack input={f->id[k?PLANK:STONE],10};
+        Stack input=ItemStack(f->id[k?PLANK:STONE],10);
         for(int i=0;i<10;i++){
             CHECK(BuildChoice(it,&input,f,i));
             CHECK(it->slots[i].id==f->id[(k?JOINERY0:PILLAR0)+i] && it->slots[i].count==1);
@@ -66,11 +66,11 @@ int main(void){
         CHECK(!input.count && !input.id && !BuildChoice(it,&input,f,0));
         memset(it->slots,0,sizeof it->slots);
     }
-    Stack carved={f->id[STONE],5};
+    Stack carved=ItemStack(f->id[STONE],5);
     for(int i=10;i<15;i++) CHECK(BuildChoice(it,&carved,f,i));
     CHECK(!carved.count);
-    Stack stone={f->id[STONE],1};
-    for(int i=0;i<CAPACITY;i++) it->slots[i]=(Stack){f->id[STONE],STACK};
+    Stack stone=ItemStack(f->id[STONE],1);
+    for(int i=0;i<CAPACITY;i++) it->slots[i]=ItemStack(f->id[STONE],STACK);
     CHECK(!BuildChoice(it,&stone,f,0) && stone.count==1);
     memset(it->slots,0,sizeof it->slots);
     int roles[]={WRENCH,BELT,FUNNEL,CHEST,MASONRY,DOOR,BOILER,STEAM_ENGINE,HEATER};
@@ -96,15 +96,15 @@ int main(void){
     }
     CHECK(plants);
     Kiln *kiln=OpenKiln(it,t,25,60,25);
-    kiln->input=(Stack){f->id[KELP],1};
-    kiln->fuel=(Stack){f->id[PLANK],1};
+    kiln->input=ItemStack(f->id[KELP],1);
+    kiln->fuel=ItemStack(f->id[PLANK],1);
     StepKilns(it,f,2);
     CHECK(kiln->output.id==f->id[DRIED_KELP] && kiln->output.count==1);
 
     BlockPos low={60,60,50},high={60,60,54};
     CHECK(Put(60,60,50,SHAFT,0) && Put(60,60,54,SHAFT,0));
     CHECK(Put(59,60,50,MOTOR,0) && Put(60,60,52,STONE,0));
-    it->slots[0]=(Stack){f->id[BELT],1};
+    it->slots[0]=ItemStack(f->id[BELT],1);
     CHECK(StartOrJoin(m,&g.landscape,t,p,it,low));
     CHECK(!StartOrJoin(m,&g.landscape,t,p,it,high) && it->slots[0].count);
     CHECK(Put(60,60,52,AIR,0));
@@ -121,7 +121,7 @@ int main(void){
     CHECK(p->position.z==riding);
     p->flying=p->grounded=false;
     Camera3D down={.position={0,1,0},.target={0,0,0}};
-    it->slots[0]=(Stack){f->id[PLANK],8};
+    it->slots[0]=ItemStack(f->id[PLANK],8);
     CHECK(ThrowSelected(it,p,down,false) && it->slots[0].count==7);
     CHECK(ThrowSelected(it,p,down,true) && !it->slots[0].count);
     CHECK(!ThrowSelected(it,p,down,false));
@@ -136,12 +136,12 @@ int main(void){
     Run(2);
     BlockPos depot={60,60,55};
     CHECK(CatalogGroup(f,f->id[DEPOT])==34 && CatalogGroup(f,f->id[ZOMBIE_EGG])==61);
-    it->slots[0]=(Stack){28,1};
+    it->slots[0]=ItemStack(28,1);
     CHECK(FeedBelt(MachineAt(m,low),it,false));
     Run(600);
     CHECK(it->used==1 && it->drops[0].onDepot && it->drops[0].stack.id==f->id[IRON_PLATE]);
     CHECK(FeedBelt(MachineAt(m,depot),it,false) && !it->used);
-    it->slots[0]=(Stack){27,1};
+    it->slots[0]=ItemStack(27,1);
     CHECK(FeedBelt(MachineAt(m,depot),it,false));
     Run(200);
     CHECK(it->used==1 && it->drops[0].stack.id==f->id[COPPER_PLATE]);
@@ -153,29 +153,40 @@ int main(void){
     p->position=(Vector3){60.5f*BLOCK,62.5f*BLOCK,52.5f*BLOCK};
     Vector3 eye=Vector3Add(p->position,(Vector3){0,.707f,0});
     Camera3D top={eye,Vector3Add(eye,(Vector3){0,-1,0}),{0,0,-1},56,CAMERA_PERSPECTIVE};
-    it->slots[0]=(Stack){f->id[FUNNEL],1};
+    it->slots[0]=ItemStack(f->id[FUNNEL],1);
     Mine(&g.mining,m,t,&g.landscape,p,top,it,&g.life,(Controls){.place=true},.016f);
     CHECK(f->byId[BlockAt(t,60,61,52)].role==FUNNEL);
-    it->slots[0]=(Stack){f->id[CHEST],1};
+    it->slots[0]=ItemStack(f->id[CHEST],1);
     CHECK(Place(it,&g.landscape,t,p,61,61,52));
     CHECK(BlockAt(t,60,61,52)==OrientedId(f,FUNNEL,3));
     Run(2);
-    it->slots[0]=(Stack){f->id[PLANK],1};
+    it->slots[0]=ItemStack(f->id[PLANK],1);
     CHECK(FeedBelt(MachineAt(m,low),it,false));
     Run(270);
     CHECK(it->used==0 && CellEdit(t,61,61,52)->storage && CellEdit(t,61,61,52)->storage[0].count==1);
+    // A reversed funnel only takes matching items, and hands them to the moving belt.
+    Change *sorter=CellEdit(t,60,61,52),*supply=CellEdit(t,61,61,52);
+    supply->storage[1]=ItemStack(28,1);
+    it->slots[0]=ItemStack(28,1);
+    CHECK(UseFunnelFilter(sorter,it,false) && !it->slots[0].count);
+    sorter->state=1;
+    Run(30);
+    CHECK(it->used==1 && it->drops[0].onBelt && it->drops[0].stack.id==28);
+    CHECK(!supply->storage[1].count && supply->storage[0].count==1);
+    it->used=0;
+    CHECK(UseFunnelFilter(sorter,it,false) && it->slots[0].id==28);
     CHECK(Put(60,61,52,AIR,0));
     CHECK(Put(60,60,56,CHEST,0) && Put(60,60,55,FUNNEL,2));
     Run(2);
     CHECK(MachineAt(m,high)->rpm==16);
-    it->slots[0]=(Stack){f->id[MASONRY],2};
+    it->slots[0]=ItemStack(f->id[MASONRY],2);
     CHECK(FeedBelt(MachineAt(m,low),it,false) && it->used==1 && it->slots[0].count==1);
     Run(100);
     CHECK(it->drops[0].pos.z>51*BLOCK);
     Run(300);
     Change *chest=CellEdit(t,60,60,56);
     CHECK(!it->used && chest->storage && chest->storage[0].count==1 && chest->storage[0].id==f->id[MASONRY]);
-    for(int i=0;i<CHEST_SLOTS;i++) chest->storage[i]=(Stack){f->id[MASONRY],STACK};
+    for(int i=0;i<CHEST_SLOTS;i++) chest->storage[i]=ItemStack(f->id[MASONRY],STACK);
     CHECK(FeedBelt(MachineAt(m,low),it,false));
     Run(420);
     CHECK(it->used==1 && it->drops[0].onBelt && it->drops[0].stack.count==1);
@@ -191,7 +202,7 @@ int main(void){
     BlockPos crank={59,60,50};
     StepMachines(m,t,p,it,&g.life.audio,&crank,.1f);
     CHECK(MachineAt(m,high)->rpm==-16);
-    it->slots[0]=(Stack){f->id[PLANK],1};
+    it->slots[0]=ItemStack(f->id[PLANK],1);
     CHECK(FeedBelt(MachineAt(m,high),it,false));
     float start=it->drops[0].pos.z;
     StepMachines(m,t,p,it,&g.life.audio,&crank,.08f);
@@ -219,7 +230,7 @@ int main(void){
     CHECK(!CellEdit(t,74,60,51)->jets && !WaterAt(t,74,60,52));
     // A two-cell door can be opened by its top, then closed by its base.
     CHECK(Put(80,59,50,STONE,0));
-    it->slots[0]=(Stack){f->id[DOOR],1};
+    it->slots[0]=ItemStack(f->id[DOOR],1);
     CHECK(Place(it,&g.landscape,t,p,80,60,50));
     Vector3 feet={80.5f*BLOCK,60*BLOCK,50.5f*BLOCK};
     CHECK(Occupied(t,feet,BODY_RADIUS,BODY_HEIGHT));
@@ -229,7 +240,7 @@ int main(void){
     CHECK(Occupied(t,feet,BODY_RADIUS,BODY_HEIGHT));
     for(int x=36;x<=44;x++) for(int z=36;z<=44;z++) CHECK(Put(x,59,z,STONE,0));
     it->selected=0;
-    it->slots[0]=(Stack){f->id[LAVA_BUCKET],1};
+    it->slots[0]=ItemStack(f->id[LAVA_BUCKET],1);
     CHECK(LavaBucket(it,t,&g.landscape,40,63,40,false));
     CHECK(it->slots[0].id==f->id[BUCKET]);
     for(int k=0;k<8;k++) StepLava(t,&g.landscape,.24f);
@@ -245,8 +256,62 @@ int main(void){
     unsigned beforeSteam=t->particleCursor;
     StepLava(t,&g.landscape,.24f);
     CHECK(BlockAt(t,45,60,45)==f->id[STONE] && t->particleCursor>beforeSteam);
+    // Install a portable list, including the final slot. A full chest must not destroy overflow.
+    int listRecipe[9]={STICK,STICK,STICK,STICK,f->id[FLEECE3],STICK,STICK,STICK,STICK};
+    int found=MatchRecipe(listRecipe,f);
+    CHECK(found>=0 && Product(f,recipes+found)==f->id[FILTER_LIST]);
+    CHECK(Put(74,65,70,CHEST,0));
+    Click(74,65,70,FUNNEL);
+    Change *gate=CellEdit(t,74,65,71);
+    CHECK(gate && gate->id==f->id[FUNNEL] && !gate->state);
+    Click(74,65,71,WRENCH);
+    CHECK(gate->state==1);
+    Stack list=ItemStack(f->id[FILTER_LIST],1);
+    list.allow[0]=28;
+    list.allow[9]=f->id[FLEECE1];
+    it->slots[0]=list;
+    CHECK(UseFunnelFilter(gate,it,false));
+    Change *source=CellEdit(t,74,65,70);
+    CHECK(OpenChest(source));
+    source->storage[0]=ItemStack(f->id[WOOD],2);
+    source->storage[1]=ItemStack(f->id[FLEECE1],1);
+    CHECK(Put(74,65,72,CHEST,0));
+    Change *sink=CellEdit(t,74,65,72);
+    CHECK(OpenChest(sink));
+    for(int i=0;i<CHEST_SLOTS;i++) sink->storage[i]=ItemStack(28,STACK);
+    Run(2);
+    CHECK(source->storage[1].count==1);
+    sink->storage[2]=(Stack){0};
+    Run(2);
+    CHECK(source->storage[0].count==2 && !source->storage[1].count && sink->storage[2].id==f->id[FLEECE1]);
+    CHECK(Put(74,65,72,AIR,0));
+    Click(74,65,71,WRENCH);
+    CHECK(!gate->state);
+    it->used=2;
+    it->drops[0]=(Drop){.stack=ItemStack(28,1),.pos={37.25f,33.08f,35.75f},.sleeping=true};
+    it->drops[1]=(Drop){.stack=ItemStack(f->id[WOOD],1),.pos={37.25f,33.08f,35.75f},.sleeping=true};
+    Run(2);
+    CHECK(source->storage[1].id==28 && it->used==1 && it->drops[0].stack.id==f->id[WOOD]);
+    it->slots[0]=list;
+    CHECK(SavePockets(&g,"build/sorting-bag.dat"));
+    it->slots[0]=(Stack){0};
+    CHECK(ReadPockets(&g,"build/sorting-bag.dat") && SameStack(list,it->slots[0]));
+    CHECK(Put(71,65,70,BASIN,0));
+    Stack dye=ItemStack(f->id[DYE1],1);
+    CHECK(FeedBasin(CellEdit(t,71,65,70),f,&dye,false));
+    ResetLife(&g.life,t);
+    g.life.night.arrival=8.5f;
+    g.life.night.enemies[3]=(Hunter){.hp=.63f,.kind=1,.summoned=true,.burning=true,.pos={37,33,36},.fade=1};
+    g.life.animals[NATURAL_HERD]=(Animal){.hp=.72f,.type=3,.pos={37,33,38}};
+    g.life.shoals[1]=(Shoal){.count=1,.fish={{.size=.32f,.pos={30,8,32}}}};
     CHECK(SaveWorld(&g,"build/logistics.dat"));
+    ResetLife(&g.life,t);
     CHECK(RestoreWorld(&g,"build/logistics.dat"));
+    CHECK(g.life.populationReady && g.life.night.arrival==8.5f && g.life.night.enemies[3].hp==.63f);
+    CHECK(g.life.night.enemies[3].burning && g.life.night.enemies[3].summoned);
+    CHECK(g.life.animals[NATURAL_HERD].hp==.72f && g.life.shoals[1].fish[0].size==.32f);
+    CHECK(SameStack(CellEdit(t,74,65,71)->storage[0],list));
+    CHECK(CellEdit(t,71,65,70)->storage[BOWL_DYE].id==f->id[DYE1]);
     CHECK(BlockAt(t,45,60,45)==f->id[STONE]);
     Run(3);
     CHECK(CellEdit(t,60,60,56)->storage[2].count==STACK);

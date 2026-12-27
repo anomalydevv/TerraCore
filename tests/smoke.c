@@ -1,4 +1,7 @@
 #include "smoke.h"
+#include "workshop/electric.h"
+#include "world/home.h"
+#include "workshop/machine_parts.h"
 #include "ui/inventory.h"
 #include "raymath.h"
 #include "rlgl.h"
@@ -28,6 +31,21 @@ static int CompareMs(const void *a,const void *b)
 #define CHECK(condition) do { if (!(condition)) { \
     TraceLog(LOG_WARNING, "Failed at %s:%d: %s", __FILE__, __LINE__, #condition); return 2; \
 } } while (0)
+
+// All four corners must reach the rim, even with the small bevel.
+// A round bowl of the same width fails this check.
+static bool HasSquareRim(Model model, float halfWidth)
+{
+    if(model.meshCount!=1 || !model.meshes[0].vertices) return false;
+    Mesh mesh=model.meshes[0];
+    unsigned corners=0;
+    for(int i=0;i<mesh.vertexCount;i++){
+        const float *v=mesh.vertices+3*i;
+        if(fabsf(v[0])>.9f*halfWidth && fabsf(v[2])>.9f*halfWidth)
+            corners|=1u<<((v[0]>0)+2*(v[2]>0));
+    }
+    return corners==15;
+}
 
 // Check the rendered white silhouette as well as successful file export.
 // Exclude bright blue sky and distant haze from the white silhouette.
@@ -199,18 +217,21 @@ static bool Exhibit(RelayGame *g,Camera3D cam,const char *name)
     BeginMode3D(cam);
     DrawLandscape(s,cam,g->player.position);
     DrawMachines(&g->machines,s,NULL,cam,NULL);
+    DrawCircuit(g,cam);
+    DrawHabitat(g,cam);
     DrawNight(&g->life.night,s,cam);
     DrawDrops(&g->items,&g->terrain,s,cam.position);
-    DrawChips(&g->mining);
+    DrawChips(&g->mining,&g->landscape);
     if(g->player.burning){
         Vector3 tint={1.35f,.62f,.26f};
         Shader av=g->avatar.asset.shader;
         SetShaderValue(av,GetShaderLocation(av,"localTint"),&tint,SHADER_UNIFORM_VEC3);
         SetShaderValue(av,GetShaderLocation(av,"lowTint"),&tint,SHADER_UNIFORM_VEC3);
         DrawAvatar(&g->avatar,&g->player,&g->view,s);
-        DrawBurning(g,cam);
     }
+    DrawBurning(g,cam);
     DrawWater(s,&g->terrain,cam,g->life.daylight,g->life.clock);
+    DrawRain(g,cam);
     EndMode3D();
     rlDrawRenderBatchActive();
     Image frame=LoadImageFromScreen();
@@ -230,12 +251,13 @@ static int Wilderness(RelayGame *g)
     // The seed-63 headwater is located by its elevated source boundary.
     int rx=-1,rz=-1;
     for(int z=4;z<SIDE-4;z++) for(int x=4;x<SIDE-4;x++)
-        if(WaterAt(t,x,22,z)==WATER_SOURCE && !WaterAt(t,x,22,z+1) && WaterAt(t,x,17,z+1) &&
+        if(WaterAt(t,x,22,z)==WATER_SOURCE && WaterAt(t,x,22,z+1)!=WATER_SOURCE && WaterAt(t,x,17,z+1) &&
            !BlockAt(t,x,22,z+1) && WaterAt(t,x+1,22,z)==WATER_SOURCE){
             rx=x;rz=z;
         }
     TraceLog(LOG_INFO,"WILDERNESS falls %d %d",rx,rz);
     CHECK(rx>=0);
+    CHECK(WaterAt(t,rx,20,rz+1));
     for(int i=0;i<20;i++) StepWater(t,.10f);
     CHECK(WaterAt(t,rx,20,rz+1));
     PrepareLiquids(s,t);
@@ -289,7 +311,7 @@ static int Gallery(RelayGame *g)
     p->position=(Vector3){48.5f,32,52};
     g->life.daylight=1;g->life.clock=.32f;
     g->inventory.open=true;
-    for(int j=0;j<4;j++) g->inventory.grid[(int[]){0,1,3,4}[j]]=(Stack){id[PLANK],1};
+    for(int j=0;j<4;j++) g->inventory.grid[(int[]){0,1,3,4}[j]]=ItemStack(id[PLANK],1);
     CHECK(Capture(g,"hand-four"));
     CHECK(MakeResult(&g->inventory,&t->blocks,true) && g->inventory.hand.id==id[BENCH]);
     g->inventory.hand=(Stack){0};g->inventory.open=false;
@@ -309,7 +331,7 @@ static int Gallery(RelayGame *g)
     CHECK(EditBlock(s,t,98,64,99,OrientedId(&t->blocks,FUNNEL,1)));
     CHECK(EditBlock(s,t,99,64,99,MachineId(&t->blocks,SHAFT,2)));
     CHECK(EditBlock(s,t,102,64,99,MachineId(&t->blocks,SHAFT,2)));
-    g->items.slots[0]=(Stack){id[BELT],1};
+    g->items.slots[0]=ItemStack(id[BELT],1);
     CHECK(StartOrJoin(&g->machines,s,t,p,&g->items,(BlockPos){99,64,99}));
     CHECK(StartOrJoin(&g->machines,s,t,p,&g->items,(BlockPos){102,64,99}));
     CellEdit(t,97,64,92)->state=2;
@@ -328,6 +350,17 @@ static int Gallery(RelayGame *g)
     CHECK(Exhibit(g,cam,"tools"));
     cam.position=(Vector3){50.45f,32.86f,50.67f};cam.target=(Vector3){49.2f,32.23f,49.75f};
     CHECK(Exhibit(g,cam,"intake"));
+    g->items.slots[0]=ItemStack(id[FILTER_LIST],1);
+    g->items.slots[0].allow[0]=28;
+    g->items.slots[0].allow[1]=id[FLEECE1];
+    g->items.slots[1]=ItemStack(28,5);
+    g->items.slots[2]=ItemStack(id[FLEECE1],3);
+    g->items.selected=0;
+    g->inventory.open=g->items.editingFilter=true;
+    CHECK(Capture(g,"filter-list"));
+    g->inventory.open=g->items.editingFilter=false;
+    CHECK(UseFunnelFilter(CellEdit(t,98,64,99),&g->items,false));
+    CHECK(Exhibit(g,cam,"filtered-intake"));
     g->life.daylight=0;g->life.clock=.75f;
     CHECK(EditBlock(s,t,96,64,93,id[TORCH]));
     StepMachines(&g->machines,t,p,&g->items,&g->life.audio,NULL,.016f);
@@ -338,6 +371,12 @@ static int Gallery(RelayGame *g)
     }
     cam.position=(Vector3){48.93f,32.82f,49.64f};cam.target=(Vector3){48.93f,32.5f,48.36f};
     CHECK(Exhibit(g,cam,"nightwatch"));
+    g->life.daylight=1;g->life.clock=.27f;
+    StepNight(&g->life,p,Vector3Zero(),.12f);
+    CHECK(g->life.night.enemies[0].burning && g->life.night.enemies[1].burning);
+    CHECK(Exhibit(g,cam,"sunburn"));
+    g->life.daylight=0;g->life.clock=.75f;
+    for(int i=0;i<2;i++) g->life.night.enemies[i].burning=false;
     for(int i=0;i<2;i++){
         Hunter *a=&g->life.night.enemies[i];
         a->yaw=i?-.64f:.68f;
@@ -409,15 +448,85 @@ static int Gallery(RelayGame *g)
     return 0;
 }
 
+static int Muson(RelayGame *g)
+{
+    Terrain *t=&g->terrain;
+    const unsigned char *ids=t->blocks.id;
+    g->life.daylight=1;g->life.clock=.31f;
+    BlockPos door;
+    CHECK(BuildHome(g,&door));
+    StepMachines(&g->machines,t,&g->player,&g->items,&g->life.audio,NULL,.016f);
+    Vector3 target={(door.x+.5f)*BLOCK,(door.y+3)*BLOCK,(door.z+.5f)*BLOCK};
+    float direction=g->player.position.z>target.z?1:-1;
+    Camera3D cam={Vector3Add(target,(Vector3){3,1.75f,10*direction}),target,{0,1,0},46,CAMERA_PERSPECTIVE};
+    CHECK(Exhibit(g,cam,"home1"));
+    for(int x=85;x<=108;x++) for(int z=88;z<103;z++)
+        CHECK(EditBlock(&g->landscape,t,x,63,z,ids[PLANK]));
+    int roles[]={MOTOR,COIL,NANO,BREAKER,BULB};
+    int at[]={91,92,95,98,101};
+    for(int i=0;i<5;i++){
+        CHECK(EditBlock(&g->landscape,t,at[i],64,96,ids[roles[i]]));
+        g->items.slots[0]=ItemStack(ids[CABLE],4);
+        if(i>1){
+            g->mining.target=(BlockPos){at[i-1],64,96};
+            CHECK(WireClick(&g->mining,t,&g->items,&g->player,true));
+            g->mining.target.x=at[i];
+            CHECK(WireClick(&g->mining,t,&g->items,&g->player,true));
+        }
+    }
+    CellEdit(t,98,64,96)->state=1;
+    FlushEdits(&g->landscape,t);
+    g->player.position=(Vector3){48,32,51};
+    StepMachines(&g->machines,t,&g->player,&g->items,&g->life.audio,NULL,.016f);
+    StepCircuit(g,.1f);
+    CHECK(CellEdit(t,101,64,96)->powered);
+    cam=(Camera3D){{49.68f,34.12f,53.52f},{48.17f,32.45f,48.25f},{0,1,0},39,CAMERA_PERSPECTIVE};
+    CHECK(Exhibit(g,cam,"current"));
+    g->player.firstPerson=true;
+    g->player.position=(Vector3){48.25f,32,51.25f};
+    g->items.slots[0]=ItemStack(27,2);
+    RelayStep(g,(Controls){.swapHands=true},.016f);
+    CHECK(g->items.offhand.id==27 && !g->items.slots[0].count);
+    g->items.slots[0]=ItemStack(SWORD,1);
+    RelayStep(g,(Controls){0},.016f);
+    CHECK(g->player.toss>0);
+    RelayStep(g,(Controls){.swapHands=true},.016f);
+    CHECK(g->items.offhand.id==SWORD && g->items.slots[0].id==27);
+    CHECK(EditBlock(&g->landscape,t,96,65,99,ids[STONE]));
+    CHECK(EditBlock(&g->landscape,t,96,65,98,ids[PLANK]));
+    Camera3D reach={{48.25f,32.707f,51.25f},{48.25f,32.707f,49},{0,1,0},50,CAMERA_PERSPECTIVE};
+    Mine(&g->mining,&g->machines,t,&g->landscape,&g->player,reach,&g->items,&g->life,(Controls){.dropAll=true,.place=true},.016f);
+    CHECK(g->items.lifted.id==ids[STONE] && !BlockAt(t,96,65,99));
+    Mine(&g->mining,&g->machines,t,&g->landscape,&g->player,reach,&g->items,&g->life,(Controls){.place=true},.016f);
+    CHECK(!g->items.lifted.count && BlockAt(t,96,65,99)==ids[STONE]);
+    for(int x=20;x<SIDE-20;x++) for(int z=20;z<SIDE-20;z++) for(int y=SEA_LEVEL;y<HEIGHT-4;y++){
+        if(BlockAt(t,x,y,z)!=ids[JUNGLE] || BlockAt(t,x,y+2,z)) continue;
+        g->player.position=(Vector3){x*BLOCK,(y+1)*BLOCK,z*BLOCK};
+        g->weather.manual=4;
+        for(int i=0;i<40;i++) StepWeather(g,.1f);
+        CHECK(g->weather.jungle && g->weather.intensity==3);
+        g->life.daylight=.41f;
+        SetShaderValue(g->horizon.shader,GetShaderLocation(g->horizon.shader,"rain"),&g->weather.intensity,SHADER_UNIFORM_FLOAT);
+        cam.position=Vector3Add(g->player.position,(Vector3){0,1.4f,0});
+        cam.target=Vector3Add(cam.position,(Vector3){4,1,3});
+        CHECK(Exhibit(g,cam,"muson"));
+        return 0;
+    }
+    CHECK(false);
+    return 0;
+}
+
 int RunSmokeTests(RelayGame *game)
 {
     if (!DirectoryExists("build")) CHECK(MakeDirectory("build") == 0);
+    if(getenv("RELAY_MUSON")) return Muson(game);
     if(getenv("RELAY_WILDERNESS")) return Wilderness(game);
     if(getenv("RELAY_GALLERY")) return Gallery(game);
     if(getenv("RELAY_SHORE")) return ShoreBench(game);
     if(getenv("RELAY_FIRE_BENCH")) return FireBench(game);
     CHECK(Capture(game, "frame0"));
     if(getenv("RELAY_BENCH") && !strcmp(getenv("RELAY_BENCH"),"1")){
+        game->landscape.fullFaces=getenv("RELAY_FULL_FACES")!=NULL;
         Camera3D cam=PlayerCamera(&game->view,&game->player);
         FinishBenchFrame();
         for(int pass=0;pass<3;pass++){
@@ -548,9 +657,9 @@ int RunSmokeTests(RelayGame *game)
     CHECK(SubmitChat(game) && game->player.creative);
     game->inventory.open=true;
     game->items.builder=true;
-    game->inventory.grid[0]=(Stack){factory->id[STONE],1};
+    game->inventory.grid[0]=ItemStack(factory->id[STONE],1);
     CHECK(Capture(game,"stonework"));
-    game->inventory.grid[0]=(Stack){factory->id[PLANK],1};
+    game->inventory.grid[0]=ItemStack(factory->id[PLANK],1);
     CHECK(Capture(game,"joinery"));
     game->inventory.grid[0]=(Stack){0};
     game->items.builder=false;
@@ -575,11 +684,11 @@ int RunSmokeTests(RelayGame *game)
     CHECK(SetBlock(&game->landscape,&game->terrain,x,y,z,factory->id[FURNACE]));
     Kiln *stored=OpenKiln(&game->items,&game->terrain,x,y,z);
     CHECK(stored);
-    stored->fuel=(Stack){factory->id[LUMP],3};
+    stored->fuel=ItemStack(factory->id[LUMP],3);
     RelayStep(game,(Controls){.click=true},.01f);
     CHECK(!BlockAt(&game->terrain,x,y,z) && !game->items.used && !stored->fuel.count);
     CHECK(game->items.slots[0].id==factory->id[LUMP] && game->items.slots[0].count==3);
-    game->items.slots[0]=(Stack){factory->id[COAL],1};
+    game->items.slots[0]=ItemStack(factory->id[COAL],1);
     RelayStep(game,(Controls){.place=true},.01f);
     CHECK(BlockAt(&game->terrain,x,y,z)==factory->id[COAL] && game->items.slots[0].count==1);
     strcpy(game->chat.line,"!mode 0");
@@ -611,7 +720,7 @@ int RunSmokeTests(RelayGame *game)
     for(int k=9;k<=19;k++) CHECK(Collect(&game->items,k,1)==0);
     game->inventory.open=true;
     game->inventory.near=true;
-    for(int i=0;i<9;i++) { int id=Ingredient(&game->terrain.blocks,recipes[7].pattern[i]); game->inventory.grid[i]=(Stack){id,!!id}; }
+    for(int i=0;i<9;i++) { int id=Ingredient(&game->terrain.blocks,recipes[7].pattern[i]); game->inventory.grid[i]=ItemStack(id,!!id); }
     CHECK(Capture(game,"inventory"));
     game->inventory.gear=true;
     for(int k=0;k<CAPACITY;k++) if(game->items.slots[k].id>=16 && game->items.slots[k].id<=19)
@@ -700,7 +809,7 @@ int RunSmokeTests(RelayGame *game)
     Animal *sheep=&game->life.animals[2];
     *sheep=(Animal){.hp=1,.type=2,.wait=4,.pos=Vector3Add(game->player.position,(Vector3){0,0,-1.55f})};
     game->items.selected=0;
-    game->items.slots[0]=(Stack){SWORD,1};
+    game->items.slots[0]=ItemStack(SWORD,1);
     game->view.pitch=-.232f;
     RelayStep(game,(Controls){.click=true},.01f);
     CHECK(sheep->hp==1);
@@ -731,14 +840,14 @@ int RunSmokeTests(RelayGame *game)
     for(int i=0;i<4;i++){
         game->player.yaw=i*PI*.5f;
         Footprint fp=FurnitureFootprint(BENCH,game->player.yaw);
-        game->items.slots[0]=(Stack){game->terrain.blocks.id[BENCH],1};
+        game->items.slots[0]=ItemStack(game->terrain.blocks.id[BENCH],1);
         CHECK(Place(&game->items,&game->landscape,&game->terrain,&game->player,sx,sy,sz-3));
         CHECK(BlockAt(&game->terrain,sx+fp.dx,sy,sz-3+fp.dz)==game->terrain.blocks.id[fp.second]);
         CHECK(SetBlock(&game->landscape,&game->terrain,sx,sy,sz-3,AIR));
         CHECK(SetBlock(&game->landscape,&game->terrain,sx+fp.dx,sy,sz-3+fp.dz,AIR));
     }
     game->player.yaw=0;
-    game->items.slots[0]=(Stack){game->terrain.blocks.id[BED],1};
+    game->items.slots[0]=ItemStack(game->terrain.blocks.id[BED],1);
     game->view.pitch=-.43f;
     RelayStep(game,(Controls){0},.01f);
     CHECK(game->mining.preview && game->mining.plan.dz==-1);
@@ -756,7 +865,7 @@ int RunSmokeTests(RelayGame *game)
     for(int i=0;i<22;i++) RelayStep(game,(Controls){.held=true},.05f);
     CHECK(!BlockAt(&game->terrain,sx,sy,sz-3) && !BlockAt(&game->terrain,sx,sy,sz-4));
     game->player.punch=game->player.guard=0;
-    game->items.slots[0]=(Stack){game->terrain.blocks.id[BENCH],1};
+    game->items.slots[0]=ItemStack(game->terrain.blocks.id[BENCH],1);
     game->view.pitch=-.43f;
     RelayStep(game,(Controls){0},.01f);
     CHECK(game->mining.preview);
@@ -766,22 +875,22 @@ int RunSmokeTests(RelayGame *game)
     game->mining.preview=false;
     CHECK(BlockAt(&game->terrain,sx-1,sy,sz-3)==game->terrain.blocks.id[TABLE_END]);
     CHECK(NearbyBench(&game->player));
-    game->items.slots[0]=(Stack){game->terrain.blocks.id[FURNACE],1};
+    game->items.slots[0]=ItemStack(game->terrain.blocks.id[FURNACE],1);
     CHECK(Place(&game->items,&game->landscape,&game->terrain,&game->player,sx,sy,sz-3));
     CHECK(Capture(game,"stations"));
     game->player.hunger=.5f;
-    game->items.slots[0]=(Stack){53,1};
+    game->items.slots[0]=ItemStack(53,1);
     RelayStep(game,(Controls){.place=true},.01f);
     CHECK(game->items.active && game->inventory.open);
     CHECK(game->items.slots[0].count==1);
     game->items.slots[0]=(Stack){0};
-    game->items.active->fuel=(Stack){game->terrain.blocks.id[LUMP],5};
-    game->items.active->input=(Stack){game->terrain.blocks.id[TITANIUM],5};
+    game->items.active->fuel=ItemStack(game->terrain.blocks.id[LUMP],5);
+    game->items.active->input=ItemStack(game->terrain.blocks.id[TITANIUM],5);
     StepKilns(&game->items,&game->terrain.blocks,2);
     StepKilns(&game->items,&game->terrain.blocks,1);
     CHECK(game->items.active->output.id==29);
     CHECK(Capture(game,"furnace"));
-    game->items.active->input=(Stack){53,1};
+    game->items.active->input=ItemStack(53,1);
     game->items.active->output=(Stack){0};
     game->items.active->progress=0;
     StepKilns(&game->items,&game->terrain.blocks,2);
@@ -799,7 +908,7 @@ int RunSmokeTests(RelayGame *game)
     RelayStep(game,(Controls){0},.01f);
     CHECK(game->life.daylight<.05f);
     CHECK(Capture(game,"night"));
-    game->items.slots[0]=(Stack){game->terrain.blocks.id[TORCH],1};
+    game->items.slots[0]=ItemStack(game->terrain.blocks.id[TORCH],1);
     RelayStep(game,(Controls){0},.01f);
     CHECK(Capture(game,"torch-hand"));
     CHECK(Place(&game->items,&game->landscape,&game->terrain,&game->player,sx,sy+1,sz-3));
@@ -809,7 +918,7 @@ int RunSmokeTests(RelayGame *game)
     for(int axis=1;axis<=4;axis++){
         int u=sx-TorchX(axis),w=sz-3-TorchZ(axis);
         int wall=WALL_TORCH+axis;
-        game->items.slots[0]=(Stack){game->terrain.blocks.id[TORCH],1};
+        game->items.slots[0]=ItemStack(game->terrain.blocks.id[TORCH],1);
         CHECK(!BlockAt(&game->terrain,u,sy+1,w));
         CHECK(!PlaceOriented(&game->items,&game->landscape,&game->terrain,&game->player,sx,sy+1,sz-3,wall));
         CHECK(SetBlock(&game->landscape,&game->terrain,u,sy+1,w,game->terrain.blocks.id[GOLD_ORE]));
@@ -922,7 +1031,7 @@ int RunSmokeTests(RelayGame *game)
     CHECK(!IsBurning(&game->mining.fire,&game->terrain,sx+1,sy-1,sz-4));
     CHECK(!IsBurning(&game->mining.fire,&game->terrain,sx+2,sy-1,sz-4));
     FlushEdits(&game->landscape,&game->terrain);
-    game->items.slots[0]=(Stack){factory->id[WATER_BUCKET],1};
+    game->items.slots[0]=ItemStack(factory->id[WATER_BUCKET],1);
     game->items.selected=0;
     game->view.pitch=-.72f;
     RelayStep(game,(Controls){.place=true},.01f);
@@ -941,7 +1050,7 @@ int RunSmokeTests(RelayGame *game)
     game->view.pitch=.14f;
     StepFire(game,.95f);
     CHECK(Capture(game,"wall-ceiling"));
-    game->items.slots[0]=(Stack){factory->id[WATER_BUCKET],1};
+    game->items.slots[0]=ItemStack(factory->id[WATER_BUCKET],1);
     game->items.selected=0;
     CHECK(UseBucket(&game->items,t,sx,sy+3,sz-4));
     StepFire(game,.1f);
@@ -1023,8 +1132,8 @@ int RunSmokeTests(RelayGame *game)
     CHECK(!game->debug && !game->persistent);
     unsigned beforeSeed=t->seed;
     game->items.equipped[3]=52;
-    game->inventory.grid[4]=(Stack){28,2};
-    game->inventory.hand=(Stack){28,3};
+    game->inventory.grid[4]=ItemStack(28,2);
+    game->inventory.hand=ItemStack(28,3);
     strcpy(game->chat.line,"!reg");
     CHECK(CompleteChat(game) && !strcmp(game->chat.line,"!regen"));
     CHECK(SubmitChat(game) && t->seed!=beforeSeed && !t->legacy);
@@ -1070,7 +1179,7 @@ int RunSmokeTests(RelayGame *game)
     CHECK(SetBlock(&game->landscape,t,94,67,96,MachineId(factory,LARGE_COG,2)));
     CHECK(SetBlock(&game->landscape,t,99,66,96,MachineId(factory,WHEEL,2)));
     CHECK(SetBlock(&game->landscape,t,99,69,96,MachineId(factory,LARGE_WHEEL,2)));
-    for(int i=0;i<=LARGE_WHEEL-SHAFT;i++) game->items.slots[i]=(Stack){factory->id[SHAFT+i],2};
+    for(int i=0;i<=LARGE_WHEEL-SHAFT;i++) game->items.slots[i]=ItemStack(factory->id[SHAFT+i],2);
     game->items.selected=1;
     game->player.yaw=.114f;
     RelayStep(game,(Controls){0},.016f);
@@ -1138,7 +1247,7 @@ int RunSmokeTests(RelayGame *game)
     CellEdit(t,97,66,89)->state=2;
     FlushEdits(&game->landscape,t);
     game->items.used=0;
-    game->items.slots[game->items.selected]=(Stack){27,1};
+    game->items.slots[game->items.selected]=ItemStack(27,1);
     game->player.position=(Vector3){99.5f*BLOCK,65*BLOCK,92*BLOCK};
     game->player.firstPerson=true;
     game->player.creative=false;
@@ -1447,5 +1556,105 @@ int RunSmokeTests(RelayGame *game)
     }
     TraceLog(LOG_INFO,"Tunnel red channel, 224 wall pixels: dark %d lit %d",brightness[0],brightness[1]);
     CHECK(brightness[1]>brightness[0]+224*5);
+    // Isolated build platform above the terrain. Hold a click across panel close.
+    game->player.position=(Vector3){48.25f,37,48.25f};
+    game->player.firstPerson=game->player.creative=true;
+    game->player.yaw=0;
+    game->view=NewViewRig();
+    game->view.pitch=0;
+    SetFlight(&game->player,true);
+    game->items.selected=0;
+    game->items.slots[0]=ItemStack(factory->id[LAUNCHER],1);
+    CHECK(EditBlock(&game->landscape,t,96,75,93,factory->id[STONE]));
+    game->mining.awaitRelease=true;
+    RelayStep(game,(Controls){.click=true,.held=true},.016f);
+    RelayStep(game,(Controls){.held=true},.016f);
+    CHECK(game->mining.awaitRelease && BlockAt(t,96,75,93)==factory->id[STONE]);
+    RelayStep(game,(Controls){0},.016f);
+    CHECK(!game->mining.awaitRelease);
+    RelayStep(game,(Controls){.place=true},.016f);
+    CHECK(game->mining.fire.rounds[0].life>0);
+    StepFire(game,.15f);
+    CHECK(!BlockAt(t,96,75,93) && game->mining.fire.rounds[0].life<=0);
+    StepFire(game,3);
+    game->mining.inspected=0;
+    for(int a=90;a<=102;a++) for(int c=86;c<=99;c++)
+        CHECK(EditBlock(&game->landscape,t,a,73,c,factory->id[GRASS]));
+    game->items.slots[0]=ItemStack(factory->id[QUILT3],1);
+    CHECK(Place(&game->items,&game->landscape,t,&game->player,96,74,93));
+    CHECK(CellEdit(t,96,74,93)->state==4 && CellEdit(t,96,74,92)->state==4);
+    for(int j=0;j<12;j++){
+        game->items.slots[0]=ItemStack(factory->id[BLOOM0+j],1);
+        CHECK(Place(&game->items,&game->landscape,t,&game->player,93+j%6+(j%6>=3?1:0),74,91+j/6*2));
+    }
+    game->items.slots[0]=ItemStack(factory->id[LAUNCHER],1);
+    game->player.carried=factory->id[LAUNCHER];
+    game->view.pitch=-.32f;
+    game->life.clock=.25f;
+    FlushEdits(&game->landscape,t);
+    CHECK(Capture(game,"garden"));
+    game->inventory.open=true;
+    game->inventory.category=game->inventory.filter=game->inventory.page=0;
+    CHECK(Capture(game,"catalog-groups"));
+    game->inventory.family=WOOL;
+    CHECK(Capture(game,"catalog-wool"));
+    game->inventory.family=0;
+    game->inventory.open=false;
+    CHECK(HasSquareRim(game->landscape.foundry[BOWL_MODEL],15.f/32));
+    CHECK(HasSquareRim(game->landscape.foundry[BOWL_SURFACE],12.66f/32));
+    CHECK(EditBlock(&game->landscape,t,96,74,96,factory->id[BASIN]));
+    game->player.position=(Vector3){48.25f,37,49.5f};
+    Camera3D bowlView={{48.25f,37.707f,49.5f},{48.25f,37.49f,48.25f},{0,1,0},50,CAMERA_PERSPECTIVE};
+    for(int i=0;i<2;i++){
+        game->player.carried=factory->id[i?MIXER:WATER_BUCKET];
+        game->items.slots[0]=ItemStack(game->player.carried,1);
+        Mine(&game->mining,&game->machines,t,&game->landscape,&game->player,bowlView,&game->items,&game->life,(Controls){.place=true},.016f);
+        if(!i) CHECK(game->items.slots[0].id==factory->id[BUCKET] && CellEdit(t,96,74,96)->state==1);
+    }
+    CHECK(BlockAt(t,96,76,96)==MachineId(factory,MIXER,2));
+    CHECK(EditBlock(&game->landscape,t,97,76,96,MachineId(factory,COG,2)));
+    CHECK(EditBlock(&game->landscape,t,97,76,95,MachineId(factory,MOTOR,2)));
+    CellEdit(t,97,76,95)->state=MOTOR_OFFSET+32;
+    for(int tick=0;tick<8;tick++) StepMachines(&game->machines,t,&game->player,&game->items,&game->life.audio,NULL,.1f);
+    const Machine *basin=MachineAt(&game->machines,(BlockPos){96,74,96});
+    CHECK(basin && fabsf(basin->motion)>.001f);
+    Stack blueDye=ItemStack(factory->id[DYE1],1);
+    CHECK(FeedBasin(basin->edit,factory,&blueDye,false) && !blueDye.count);
+    game->items.drops[game->items.used++]=(Drop){.stack=ItemStack(factory->id[FLEECE0],1),
+        .pos={48.25f,37.58f,48.25f},.sleeping=true};
+    CHECK(EditBlock(&game->landscape,t,96,74,97,factory->id[FUNNEL]));
+    CellEdit(t,96,74,97)->state=1;
+    CHECK(EditBlock(&game->landscape,t,96,74,98,factory->id[CHEST]));
+    for(int tick=0;tick<18;tick++) StepMachines(&game->machines,t,&game->player,&game->items,&game->life.audio,NULL,.1f);
+    Change *recipient=CellEdit(t,96,74,98);
+    CHECK(recipient->storage && recipient->storage[0].id==factory->id[FLEECE1] && recipient->storage[0].count==1);
+    CHECK(CellEdit(t,96,74,96)->state==1);
+    CHECK(EditBlock(&game->landscape,t,96,74,98,AIR));
+    Stack white=ItemStack(factory->id[WOOL],1);
+    blueDye=ItemStack(factory->id[DYE1],1);
+    CHECK(FeedBasin(CellEdit(t,96,74,96),factory,&white,false));
+    CHECK(FeedBasin(CellEdit(t,96,74,96),factory,&blueDye,false));
+    int priorDrops=game->items.used;
+    for(int tick=0;tick<12;tick++) StepMachines(&game->machines,t,&game->player,&game->items,&game->life.audio,NULL,.1f);
+    CHECK(game->items.used==priorDrops+1 && game->items.drops[priorDrops].stack.id==factory->id[FLEECE1]);
+    CHECK(game->items.drops[priorDrops].velocity.z>0);
+    StepDrops(&game->items,&game->player,.09f);
+    FlushEdits(&game->landscape,t);
+    CHECK(Exhibit(game,((Camera3D){{46.88f,38.5f,50.48f},{48.43f,37.65f,48.52f},{0,1,0},47,CAMERA_PERSPECTIVE}),"mixer"));
+    BeginDrawing();
+    ClearBackground((Color){23,31,39,255});
+    BeginMode3D((Camera3D){{0,1.9f,4.2f},{0,0,0},{0,1,0},1.88f,CAMERA_ORTHOGRAPHIC});
+    game->landscape.light.flicker=0;
+    for(int row=0;row<2;row++) for(int col=0;col<3;col++){
+        int index=3*row+col;
+        DrawItemBlock(&game->landscape,&factory->byId[factory->id[DYE0+index]],
+          (Vector3){(col-1)*1.06f,(.5f-row)*.84f,0},QuaternionFromEuler(0,index*.64f,0),.282f,-1);
+    }
+    EndMode3D();
+    rlDrawRenderBatchActive();
+    Image powder=LoadImageFromScreen();
+    EndDrawing();
+    CHECK(ExportImage(powder,"build/pigment-game.png"));
+    UnloadImage(powder);
     return 0;
 }

@@ -7,6 +7,7 @@ root=Path(__file__).resolve().parents[1]/"assets"/"gear"
 bpy.ops.wm.read_factory_settings(use_empty=True)
 points,faces,colors=[],[],[]
 def loft(c,rows,n=10):
+    n=max(12,n+4)
     first=len(points)
     for y,x,z,w,d in rows:
         for k in range(n):
@@ -47,7 +48,7 @@ def save(name):
     bpy.ops.mesh.select_all(action='SELECT')
     bpy.ops.mesh.normals_make_consistent(inside=False)
     bpy.ops.object.mode_set(mode='OBJECT')
-    for f in mesh.polygons:f.use_smooth=False
+    for f in mesh.polygons:f.use_smooth=True
     bpy.ops.export_scene.gltf(filepath=str(root/(name+'.glb')),use_selection=True,export_format='GLB',export_animations=False,export_vertex_color='ACTIVE',export_materials='NONE')
     points.clear();colors.clear();faces.clear()
     return obj
@@ -58,6 +59,7 @@ def rod(c, a, b, r, end=None, n=7):
     axis=(Vector(b)-Vector(a)).normalized()
     u=axis.orthogonal().normalized()
     v=axis.cross(u)
+    n=max(12,n+4)
     first=len(points)
     for base,radius in [(a,r),(b,r if end is None else end)]:
         for k in range(n):
@@ -321,6 +323,16 @@ for vampire in (False,True):
     name="vesper" if vampire else "bog"
     uniform(vampire)
     portrait(vampire)
+    for side in (-1,1):
+        for i in range(4):
+            oval("322438" if vampire else "455646",side*(.08+.016*i),.645-.009*i,-.035,.039,.024,.062)
+        for i in range(3):
+            stud("efbc79" if vampire else "b7ad83",side*.064,.59-.042*i,.101,.006)
+    if vampire:
+        oval("962036",0,.628,.113,.019,.024,.009)
+        trim("ffcc87",[(-.068,.659,.092),(0,.601,.124),(.068,.659,.092)],.003)
+    else:
+        for i in range(5):rod("cab684",(-.08+i*.016,.52+i*.009,.103),(-.073+i*.016,.496+i*.009,.104),.002)
     offset=.43 if vampire else -.43
     save(name+"Body").location.x=offset
     for side in (-1,1):
@@ -335,6 +347,25 @@ for vampire in (False,True):
     other.location.x=offset-.082
 # Preview rig stays in Blender. The runtime meshes were exported above.
 scene=bpy.context.scene
+# Bake Blender curves for the runtime shoulder and torso pivots.
+scene.frame_start=1
+scene.frame_end=31
+tracks=[]
+for prefix in ("bog","vesper"):
+    for suffix in ("Arm","RightArm","Body"):
+        obj=bpy.data.objects[prefix+suffix]
+        angles=([0,-9,-14,17,11,0] if suffix=="Body" else
+            ([-24,-72,-148,-86,-48,-24] if suffix=="Arm" else [-38,-24,-52,-114,-92,-38]))
+        for frame,deg in zip((1,9,18,23,26,31),angles):
+            obj.rotation_euler.x=deg*tau/360*(.78 if prefix=="vesper" else 1)
+            obj.keyframe_insert(data_path="rotation_euler",index=0,frame=frame)
+        samples=[]
+        for frame in range(1,32):
+            scene.frame_set(frame)
+            samples.append("%.6ff"%obj.rotation_euler.x)
+        tracks.append("{"+",".join(samples)+"}")
+scene.frame_set(1)
+(root.parents[1]/"game/src/ecology/strike.inc").write_text(",\n".join(tracks))
 scene.render.engine="CYCLES"
 scene.cycles.samples=12
 scene.cycles.use_denoising=True

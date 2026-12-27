@@ -1,7 +1,8 @@
 #include "avatar/avatar.h"
 #include "raymath.h"
 #include <stddef.h>
-#include "world/craft.h"
+#include "inventory/craft.h"
+#include "workshop/machines.h"
 
 // Identify the head by joint weights so reordering meshes is safe.
 static bool ClassifyMeshes(Avatar *c)
@@ -130,6 +131,26 @@ void DrawAvatar(Avatar *c, const Player *p, const ViewRig *view,const Landscape 
             DrawModelEx(scene->gear[p->armor[i]],center,axis,angle*RAD2DEG,(Vector3){.92f,1,1},WHITE);
         }
     }
+    if(p->leftItem || p->lifted){
+        Vector3 hands[2];
+        for(int i=0;i<2;i++){
+            int bone=c->rig.hand[i];
+            Transform bind=model.bindPose[bone];
+            Vector3 grip=Vector3Add(bind.translation,Vector3RotateByQuaternion((Vector3){0,.08f,0},bind.rotation));
+            hands[i]=Vector3Transform(Vector3Transform(grip,model.meshes[0].boneMatrices[bone]),transform);
+        }
+        Quaternion turn=QuaternionFromEuler(0,-p->heading,0);
+        if(p->lifted){
+            Vector3 middle=Vector3Lerp(hands[0],hands[1],.5f);
+            middle.y+=.035f;
+            DrawItemBlock(scene,p->terrain->blocks.byId+p->lifted,middle,turn,.161f,-1);
+            return;
+        }
+        Vector3 point=hands[1];point.y+=.085f;
+        if(p->leftItem<55 && scene->gear[p->leftItem].meshCount)
+            DrawModelEx(scene->gear[p->leftItem],point,(Vector3){0,1,0},-p->heading*RAD2DEG,(Vector3){.68f,.68f,.68f},WHITE);
+        else DrawItemBlock(scene,p->terrain->blocks.byId+p->leftItem,point,turn,.063f,-1);
+    }
     int kind=ToolKind(p->carried);
     bool tool=kind || p->carried==STICK;
     if(tool || (p->carried && !p->punch && p->guard<.15f)){
@@ -142,6 +163,15 @@ void DrawAvatar(Avatar *c, const Player *p, const ViewRig *view,const Landscape 
         Quaternion turn=QuaternionFromEuler(-pitch+.18f,-p->heading-.39f,.045f*sinf(2*PI*p->stepPhase)*p->movement);
         if((p->carried>=9 && p->carried<=19) || (p->carried>=27 && p->carried<=54)){
             Quaternion grip=tool?GripRotation(p,view):turn;
+            if(kind==3 && p->toss>0){
+                float u=1-p->toss/.62f;
+                // Follow a ballistic arc around the blade's centre of mass.
+                Vector3 pivot={0,.135f,0};
+                point=Vector3Add(point,Vector3RotateByQuaternion(pivot,grip));
+                grip=QuaternionMultiply(grip,QuaternionFromEuler(u*2*PI,0,0));
+                point=Vector3Subtract(point,Vector3RotateByQuaternion(pivot,grip));
+                point.y+=(p->firstPerson?.21f:.44f)*4*u*(1-u);
+            }
             if(!tool) point.y+=.09f;
             else if(kind!=3){
                 // Choke down on the handle when the wrist folds toward the forearm.
@@ -161,6 +191,16 @@ void DrawAvatar(Avatar *c, const Player *p, const ViewRig *view,const Landscape 
             point=Vector3Add(point,Vector3RotateByQuaternion((Vector3){-.006f,.095f,-.060f},aim));
             turn=QuaternionMultiply(aim,QuaternionFromEuler(-.19f,-.54f,0));
             DrawItemBlock(scene,&p->terrain->blocks.byId[p->carried],point,turn,.049f,-1);
+            return;
+        }
+        if(p->carried==p->terrain->blocks.id[SHEARS]){
+            point.y+=.076f;
+            DrawShears(scene,point,turn,.265f,p->snipping);return;
+        }
+        if(p->carried==p->terrain->blocks.id[LAUNCHER]){
+            point.y+=.065f;
+            DrawItemBlock(scene,&p->terrain->blocks.byId[p->carried],point,
+                QuaternionFromEuler(pitch,PI-p->heading,0),.144f,-1);
             return;
         }
         bool striker=p->carried==p->terrain->blocks.id[LIGHTER];

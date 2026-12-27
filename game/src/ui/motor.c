@@ -26,7 +26,14 @@ static void TextAt(Panel p,const char *txt,Vector2 center,float size,Color col)
 static void Plate(Panel p,float x,float y,float w,float h,float round,Color c)
 {
     Vector2 o=Point(p,x,y);
-    DrawRectangleRounded((Rectangle){o.x,o.y,w*p.unit,h*p.unit},round,8,c);
+    float u=p.unit;
+    DrawRectangleRec((Rectangle){o.x,o.y,w*u,h*u},c);
+    if(round>0 && h>12){
+        DrawRectangleRec((Rectangle){o.x,o.y,w*u,3*u},Fade(WHITE,.24f));
+        DrawRectangleRec((Rectangle){o.x,o.y,3*u,h*u},Fade(WHITE,.13f));
+        DrawRectangleRec((Rectangle){o.x,o.y+(h-4)*u,w*u,4*u},Fade(BLACK,.37f));
+        DrawRectangleRec((Rectangle){o.x+(w-3)*u,o.y,3*u,h*u},Fade(BLACK,.23f));
+    }
 }
 static void Dot(Panel p,float x,float y,float radius,Color c)
 {
@@ -68,6 +75,7 @@ void UpdateMotorPanel(RelayGame *g)
     bool click=IsMouseButtonPressed(MOUSE_LEFT_BUTTON);
     if(!e || IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_TAB) || IsKeyPressed(KEY_ENTER) ||
        IsMouseButtonPressed(MOUSE_RIGHT_BUTTON) || (click && Inside(v,174,-182,48,44))){
+        m->awaitRelease=true;
         m->dragging=m->motorPanel=g->inventory.open=false;
         SetExitKey(KEY_ESCAPE);
         DisableCursor();
@@ -101,6 +109,12 @@ void DrawMotorPanel(const RelayGame *g)
         Dot(p,sign*220,182,4,ink);
         Dot(p,sign*220,182,2.6f,copper);
     }
+    for(int side=-1;side<=1;side+=2){
+        Plate(p,side*150-12,-174,24,24,.2f,ink);
+        Dot(p,side*150,-162,8,copper);
+        Dot(p,side*150,-162,4,ink);
+    }
+    Plate(p,177,-181,42,42,.2f,(Color){142,52,38,255});
     TextAt(p,"YARATICI MOTOR",Point(p,0,-161),20,cream);
     if(Inside(v,174,-182,48,44)) Dot(p,198,-160,17,ink);
     for(int i=-1;i<=1;i+=2)
@@ -109,6 +123,10 @@ void DrawMotorPanel(const RelayGame *g)
     Plate(p,-211,-139,422,192,.14f,ink);
     Plate(p,-207,-135,414,184,.13f,copper);
     Plate(p,-204,-132,408,178,.12f,cream);
+    for(int side=-1;side<=1;side+=2){
+        for(int j=0;j<6;j++) Plate(p,side*175-19+j*7,-123,4,10,0,(Color){135,91,48,255});
+        for(int j=0;j<4;j++) Plate(p,side*175-13+j*7,22,4,10,0,(Color){135,91,48,255});
+    }
     Panel gauge=p;
     gauge.y+=23*p.unit;
     for(int i=0;i<=64;i++){

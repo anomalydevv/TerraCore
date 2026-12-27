@@ -14,7 +14,8 @@ typedef struct {
     Vector2 knockback;
     float climb, punch, guard;
     bool leftLead;
-    int carried,armor[4];
+    int carried,armor[4],leftItem,lifted,previousGrip;
+    float toss,snipping,precision;
     bool grounded,flying,creative;
     float flightTap;
     float swimWeight,stroke,crawl;

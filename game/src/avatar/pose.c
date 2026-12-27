@@ -1,6 +1,6 @@
 #include "avatar/pose.h"
 #include "raymath.h"
-#include "world/craft.h"
+#include "inventory/craft.h"
 #include <string.h>
 
 static const ModelAnimation *RequiredClip(const EngineSkinnedModel *asset, const char *name)
@@ -297,10 +297,11 @@ void BuildAvatarPose(const AvatarRig *a, int boneCount, const Player *p,
         Transform local = EngineBlend(EngineSample(a->idle, b, p->idlePhase), stride, p->movement);
         localPose[b] = p->firstPerson ? FirstPersonPose(a, b, local, p, view) : local;
     }
-    if(p->carried && !ToolKind(p->carried) && p->carried!=STICK){
-        int arm=a->upper[0],elbow=a->elbow[0],hand=a->hand[0];
+    for(int side=0;side<2;side++){
+        if(!p->lifted && !(side?p->leftItem:(p->carried && !ToolKind(p->carried) && p->carried!=STICK))) continue;
+        int arm=a->upper[side],elbow=a->elbow[side],hand=a->hand[side];
         float pitch=p->firstPerson?Clamp(view->pitch,-.68f,1.05f):0;
-        Quaternion follow=QuaternionFromEuler(-pitch*.84f+.04f*p->movement*cosf(4*PI*p->stepPhase),p->firstPerson?-.085f:0,0);
+        Quaternion follow=QuaternionFromEuler(-pitch*.84f+.04f*p->movement*cosf(4*PI*p->stepPhase),p->lifted?(side?-.10f:.10f):p->firstPerson?(side?.085f:-.085f):0,0);
         Transform upper=EngineSample(a->reach,arm,0);
         upper.rotation=QuaternionMultiply(follow,upper.rotation);
         localPose[arm]=upper;
@@ -311,8 +312,9 @@ void BuildAvatarPose(const AvatarRig *a, int boneCount, const Player *p,
     if(p->swimWeight>.001f) Swim(a,p,view,localPose);
     if(p->climb>0) Climb(a,p,localPose);
     int tool=ToolKind(p->carried);
-    if(tool || p->carried==STICK) HoldTool(a,p,view,localPose);
+    if(!p->lifted && (tool || p->carried==STICK)) HoldTool(a,p,view,localPose);
     else if(p->punch>0 || p->guard>0) Punch(a,p,view,localPose);
+    if(p->toss>0) localPose[a->elbow[0]].rotation=QuaternionMultiply(Pitch(-.42f*sinf(PI*p->toss/.62f)),localPose[a->elbow[0]].rotation);
     if(!p->firstPerson && p->carried && p->crawl>.001f && !p->punch)
         CrawlArm(a,localPose,0,2*PI*p->stroke,p->swimWeight*p->crawl*(1-p->guard));
     for(int i=0;i<2;i++){

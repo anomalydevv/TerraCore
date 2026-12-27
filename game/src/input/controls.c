@@ -6,6 +6,7 @@ Controls ReadControls(void)
     for(int i=0;i<7;i++) if(IsKeyPressed(KEY_ONE+i)) slot=i+1;
     return (Controls){
         .slot=slot,
+        .swapHands=IsKeyPressed(KEY_E),
         .useHeld=IsMouseButtonDown(MOUSE_BUTTON_RIGHT),
         .place=IsMouseButtonPressed(MOUSE_BUTTON_RIGHT),
         .movement = {IsKeyDown(KEY_D) - IsKeyDown(KEY_A), IsKeyDown(KEY_W) - IsKeyDown(KEY_S)},

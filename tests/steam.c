@@ -1,4 +1,4 @@
-#include "world/session.h"
+#include "persistence/session.h"
 #include "ui/inventory.h"
 #include "raymath.h"
 #include <stdio.h>
@@ -51,7 +51,7 @@ int main(void)
     CHECK(Put(60,60,60,MOTOR,0) && Put(61,60,60,SHAFT,0));
     Tick(1);
     CHECK(At(61,60,60)->rpm==16);
-    it->slots[0]=(Stack){f->id[MOTOR],1};
+    it->slots[0]=ItemStack(f->id[MOTOR],1);
     Aim(60,60,60,(Controls){.place=true});
     CHECK(game.mining.motorPanel && !BlockAt(t,60,60,61));
     CHECK(!SetMotorSpeed(&game,-1) && !SetMotorSpeed(&game,513));
@@ -69,7 +69,7 @@ int main(void)
     CHECK(Put(73,60,70,TANK,0));
     Tick(1);
     CHECK(At(70,60,70)->limit==9000 && At(70,60,70)->links==63 && At(73,60,70)->limit==1000);
-    it->slots[0]=(Stack){f->id[WATER_BUCKET],1};
+    it->slots[0]=ItemStack(f->id[WATER_BUCKET],1);
     CHECK(TankBucket(m,t,(BlockPos){72,60,70},it,false));
     CHECK(it->slots[0].id==f->id[BUCKET] && At(70,59,70)->edit->state==1000);
     CHECK(TankBucket(m,t,(BlockPos){68,60,70},it,false) && it->slots[0].id==f->id[WATER_BUCKET]);
@@ -85,7 +85,7 @@ int main(void)
     CHECK(At(81,60,80)->total>60 && At(81,60,80)->total<66);
     CHECK(At(81,60,82)->intake==4 && At(81,60,82)->discharge==5 && At(81,60,82)->flowing);
     // Reverse the actual pump, then restore the original supply to the boiler.
-    it->slots[0]=(Stack){f->id[WRENCH],1};
+    it->slots[0]=ItemStack(f->id[WRENCH],1);
     Aim(81,60,82,(Controls){.place=true});
     Tick(2);
     CHECK(At(81,60,82)->intake==5 && At(81,60,82)->discharge==4 && !At(81,60,82)->flowing);
@@ -94,7 +94,7 @@ int main(void)
     CHECK(At(81,60,82)->discharge==5 && At(81,60,82)->flowing);
     // Top clearance, player collision, rollback and the real placement path.
     CHECK(Put(90,60,90,BOILER,0) && Put(90,59,90,LAVA,0) && Put(90,62,90,STONE,0));
-    it->slots[0]=(Stack){f->id[STEAM_ENGINE],1};
+    it->slots[0]=ItemStack(f->id[STEAM_ENGINE],1);
     p->creative=false;
     CHECK(!Place(it,&game.landscape,t,p,90,61,90) && !BlockAt(t,90,61,90));
     CHECK(Put(90,62,90,AIR,0));
@@ -107,10 +107,10 @@ int main(void)
     CHECK(Put(90,62,89,SHAFT,2));
     Tick(80);
     CHECK(At(90,62,89)->rpm==0 && At(90,60,90)->edit->pressure==0);
-    it->slots[0]=(Stack){f->id[WATER_BUCKET],1};
+    it->slots[0]=ItemStack(f->id[WATER_BUCKET],1);
     CHECK(TankBucket(m,t,(BlockPos){90,60,90},it,false));
     CHECK(it->slots[0].id==f->id[BUCKET]);
-    it->slots[0]=(Stack){f->id[WATER_BUCKET],1};
+    it->slots[0]=ItemStack(f->id[WATER_BUCKET],1);
     CHECK(!TankBucket(m,t,(BlockPos){90,60,90},it,true));
     Tick(80);
     CHECK(At(90,62,89)->rpm==0 && At(90,60,90)->edit->temperature>50);
@@ -167,7 +167,7 @@ int main(void)
     CHECK(HeaterOutput(0)==0 && HeaterOutput(16)==HeaterOutput(-16));
     CHECK(HeaterOutput(16)<HeaterOutput(32) && HeaterOutput(32)==HeaterOutput(512));
     it->selected=0;
-    it->slots[0]=(Stack){f->id[HEATER],1};
+    it->slots[0]=ItemStack(f->id[HEATER],1);
     CHECK(Put(125,60,130,SHAFT,2));
     MachinePlan plate=PlanMachine(it,t,p,(BlockPos){125,60,130},(BlockPos){125,60,131},
                                   (Vector3){0},(Vector3){1,0,0});

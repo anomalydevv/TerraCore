@@ -1,4 +1,4 @@
-#include "world/session.h"
+#include "persistence/session.h"
 #include "raymath.h"
 #include <stdio.h>
 #include <string.h>
@@ -28,6 +28,30 @@ int main(void)
     CHECK(GenerateTerrain(t,63));
     SpawnPlayer(&g);
     const BlockFactory *f=&t->blocks;
+    BlockPos bowl={80,60,80},mix={80,62,80};
+    CHECK(Put(80,60,80,BASIN,0));
+    Items kit={0};
+    kit.slots[0]=ItemStack(f->id[MIXER],1);
+    MachinePlan above=PlanMachine(&kit,t,player,bowl,(BlockPos){80,61,80},(Vector3){0},(Vector3){0,-1,.2f});
+    CHECK(above.valid && above.pos.y==62 && above.id==MachineId(f,MIXER,2));
+    for(int i=1;i<=2;i++){
+        int id=f->id[i==1?WATER_BUCKET:LAVA_BUCKET];
+        kit.slots[0]=ItemStack(id,1);
+        CHECK(BasinBucket(t,bowl,&kit) && kit.slots[0].id==f->id[BUCKET]);
+        CHECK(CellEdit(t,80,60,80)->state==i);
+        kit.slots[0].id=f->id[WATER_BUCKET];
+        CHECK(!BasinBucket(t,bowl,&kit) && CellEdit(t,80,60,80)->state==i);
+        kit.slots[0].id=f->id[BUCKET];
+        CHECK(BasinBucket(t,bowl,&kit) && kit.slots[0].id==id);
+    }
+    CHECK(Put(80,62,80,MIXER,2) && Put(81,62,80,COG,2) && Put(81,62,79,MOTOR,2));
+    CellEdit(t,81,62,79)->state=MOTOR_OFFSET+32;
+    Flow(7);
+    CHECK(MachineAt(m,mix) && MachineAt(m,mix)->rpm==-32 && MachineAt(m,mix)->motion>.99f);
+    CHECK(Put(81,62,80,AIR,0));
+    Flow(6);
+    CHECK(!MachineAt(m,mix)->rpm && MachineAt(m,mix)->motion==0);
+    CHECK(Put(80,62,80,AIR,0) && Put(80,60,80,AIR,0) && Put(81,62,79,AIR,0));
     int iron[9]={0,0,0,0,28,0,0,28};
     int r=MatchRecipe(iron,f);
     CHECK(r>=0 && Product(f,recipes+r)==f->id[SHAFT]);
@@ -40,7 +64,7 @@ int main(void)
     r=MatchRecipe(grid,f);
     CHECK(r>=0 && Product(f,recipes+r)==f->id[LARGE_COG]);
     BlockPos anchor={90,60,90},front={90,60,91};
-    g.items.slots[0]=(Stack){f->id[SHAFT],3};
+    g.items.slots[0]=ItemStack(f->id[SHAFT],3);
     for(int k=0;k<3;k++){
         MachinePlan plan=PlanMachine(&g.items,t,player,anchor,front,(Vector3){0},
                                     (Vector3){k==0,k==1,k==2});
@@ -51,7 +75,7 @@ int main(void)
     CHECK(socket.valid && socket.id==MachineId(f,SHAFT,2));
     CHECK(Put(90,60,90,AIR,0));
     CHECK(Put(90,60,90,COG,2));
-    g.items.slots[0]=(Stack){f->id[LARGE_COG],1};
+    g.items.slots[0]=ItemStack(f->id[LARGE_COG],1);
     MachinePlan plan=PlanMachine(&g.items,t,player,anchor,front,
                                  (Vector3){90.8f*BLOCK,60.9f*BLOCK,91*BLOCK},(Vector3){0,0,-1});
     CHECK(plan.valid && plan.pos.x==91 && plan.pos.y==61 && plan.pos.z==90);
@@ -72,7 +96,7 @@ int main(void)
     CHECK(MachineAt(m,anchor)->rpm==-32);
 
     Items bucket={0};
-    bucket.slots[0]=(Stack){f->id[WATER_BUCKET],1};
+    bucket.slots[0]=ItemStack(f->id[WATER_BUCKET],1);
     for(int radius=1;radius<=2;radius++){
         int x=100+radius*8;
         BlockPos wheel={x,60,96},shaft={x,60,97};
@@ -96,9 +120,14 @@ int main(void)
     }
     CHECK(Put(90,62,94,SHAFT,1));
     CHECK(Put(90,63,94,CRANK,4));
+    CHECK(Put(80,60,80,BASIN,0) && Put(80,62,80,MIXER,2));
+    CHECK(BasinBucket(t,bowl,&kit) && kit.slots[0].id==f->id[BUCKET]);
     CHECK(SaveWorld(&g,"build/kinetic-roundtrip.dat"));
     FreeMachines(m);
     CHECK(RestoreWorld(&g,"build/kinetic-roundtrip.dat"));
+    CHECK(BlockAt(t,80,62,80)==MachineId(f,MIXER,2));
+    CHECK(CellEdit(t,80,60,80) && CellEdit(t,80,60,80)->state==2);
+    CHECK(BasinBucket(t,bowl,&kit) && kit.slots[0].id==f->id[LAVA_BUCKET]);
     CHECK(f->byId[BlockAt(t,90,62,94)].axis==1 && f->byId[BlockAt(t,90,63,94)].axis==4);
     StepMachines(m,t,player,&g.items,&g.life.audio,&handle,.1f);
     CHECK(MachineAt(m,anchor)->rpm==-32);
@@ -122,7 +151,7 @@ int main(void)
     CHECK(Put(23,18,20,STONE,0));
     CHECK(PressBed(t,pressPos));
     g.items=(Items){0};
-    g.items.slots[0]=(Stack){27,1};
+    g.items.slots[0]=ItemStack(27,1);
     CHECK(UsePress(t,pressPos,&g.items,false));
     CHECK(!g.items.slots[0].count && g.items.used==1 && g.items.drops[0].sleeping);
     LoadAcoustics(&g.life.audio);
@@ -138,12 +167,12 @@ int main(void)
     CHECK(UsePress(t,pressPos,&g.items,false) && !g.items.used);
     CHECK(g.items.slots[0].id==f->id[COPPER_PLATE]);
     Items buckets={0};
-    buckets.slots[0]=(Stack){f->id[WATER_BUCKET],1};
+    buckets.slots[0]=ItemStack(f->id[WATER_BUCKET],1);
     CHECK(TankBucket(m,t,(BlockPos){22,20,22},&buckets,false));
     CHECK(fabsf(tank->total-1320)<.1f && buckets.slots[0].id==f->id[BUCKET]);
     CHECK(TankBucket(m,t,(BlockPos){24,20,24},&buckets,false));
     CHECK(buckets.slots[0].id==f->id[WATER_BUCKET] && fabsf(tank->total-320)<.1f);
-    buckets.slots[0]=(Stack){f->id[BUCKET],1};
+    buckets.slots[0]=ItemStack(f->id[BUCKET],1);
     CHECK(!TankBucket(m,t,(BlockPos){24,20,24},&buckets,true));
     CHECK(Put(22,20,21,AIR,0));
     StepMachines(m,t,player,&g.items,&g.life.audio,NULL,.5f);
@@ -206,7 +235,7 @@ int main(void)
     StepMachines(m,t,player,&g.items,&g.life.audio,&crank,15.f/16);
     CHECK(PressStroke(back)>.999f && !g.items.used);
     CHECK(Put(41,28,40,STONE,0));
-    g.items.slots[0]=(Stack){28,1};
+    g.items.slots[0]=ItemStack(28,1);
     CHECK(UsePress(t,reverse,&g.items,false));
     StepMachines(m,t,player,&g.items,&g.life.audio,&crank,30.f/16);
     CHECK(g.items.used==1 && g.items.drops[0].stack.id==28);

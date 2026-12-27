@@ -49,7 +49,7 @@ void PreparePlan(Landscape *s,const Terrain *t,float x,float z)
     if(!Matches(p,t,dx,dz)){
         p->valid=true; p->ready=false; p->uploaded=0;
         p->dx=dx; p->dz=dz; p->chunk=p->column=p->tail=0;
-        n->blocks=t->blocks; n->seed=t->seed; n->legacy=t->legacy; n->watersheds=t->watersheds;
+        n->blocks=t->blocks; n->seed=t->seed; n->legacy=t->legacy; n->watersheds=t->watersheds; n->rareFalls=t->rareFalls;
         n->ox=t->ox+dx*CHUNK; n->oz=t->oz+dz*CHUNK; n->revision=t->revision;
         memset(n->flowing,0,sizeof n->flowing);
         for(int i=0;i<SIDE;i++){
@@ -91,7 +91,10 @@ void PreparePlan(Landscape *s,const Terrain *t,float x,float z)
     }
     if(p->column<SIDE){
         int end=p->column+SIDE/4;
+        // Placed basins carry their lava level in the sparse edit lists.
+        memcpy(n->changes,t->changes,sizeof n->changes);
         BakeColumns(&p->light,n,p->column,end,p->roof,&p->tail);
+        memset(n->changes,0,sizeof n->changes);
         p->column=end;
         return;
     }

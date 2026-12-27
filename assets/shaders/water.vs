@@ -1,7 +1,10 @@
 #version 330
 in vec3 vertexPosition;
 in vec2 vertexTexCoord;
-uniform sampler2D texture0;
+uniform sampler2D texture0,sunMap;
+uniform mat4 sunView;
+uniform vec3 sun;
+out float sunlight;
 uniform ivec2 gridSize;
 uniform mat4 matModel;
 uniform mat4 mvp;
@@ -39,6 +42,17 @@ void main(){
     float wave=.009*sin(dot(world,vec2(2.1,1.36))+time*1.7)+.006*sin(dot(world,vec2(-1.4,3.6))-time*2.3);
     wave+=.014*sin(dot(world,vec2(1.2,.78))+time*1.13);
     if(molten==1) wave*=.24;
+    else {
+        vec2 swell=vec2(dot(world,vec2(.63,.42))+time*1.05,dot(world,vec2(-.41,.88))-time*1.34);
+        wave+=dot(sin(swell),vec2(.032,.019));
+        ripple+=vec2(.020,.013)*cos(swell.x)+vec2(-.008,.017)*cos(swell.y);
+    }
     pos.y+=wave;
+    sunlight=0.;
+    if(molten==0 && sun.y>0.){
+        vec3 q=(sunView*vec4(pos+vec3(0,.056,0),1.)).xyz*.5+.5;
+        vec2 packedZ=textureLod(sunMap,q.xy,0.).rg;
+        sunlight=smoothstep(-.001,.001,packedZ.x+packedZ.y/255.-q.z)*smoothstep(0.,.17,sun.y);
+    }
     gl_Position=mvp*vec4(vertexPosition+vec3(0.,wave,0.),1.);
 }

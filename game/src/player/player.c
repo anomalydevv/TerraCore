@@ -1,8 +1,8 @@
 #include "player/player.h"
 #include "raymath.h"
-#include "world/craft.h"
+#include "inventory/craft.h"
 
-static const float walkSpeed = 1.65f, runSpeed = 4.5f;
+static const float walkSpeed = 1.42f, runSpeed = 3.65f;
 // Distance per two steps in the authored walk and run loops, in metres.
 static const float walkStride = .88f, runStride = 1.80f;
 
@@ -105,7 +105,7 @@ static void Simulate(Player *p,float dx,float dz,Controls input,float dt)
         if(dx) MoveAxis(p,rate*dx/steps,0,surface);
         if(dz) MoveAxis(p,0,rate*dz/steps,surface);
         if(p->flying){
-            p->verticalSpeed=(input.swim-input.descend)*(input.sprint?9.f:4.5f);
+            p->verticalSpeed=(input.swim-input.descend)*(input.sprint?5.4f:1.85f);
         }else if(deep){
             float speed=input.sprint?3.5f:2.15f;
             float target=input.descend?-speed:input.swim?speed:-.48f;
@@ -179,10 +179,11 @@ void StepPlayer(Player *p, Controls input, float dt)
         else p->flightTap=.30f;
     }
     if (input.toggleView) p->firstPerson = !p->firstPerson;
-    p->yaw = WrapAngle(p->yaw + input.look.x*.003f);
+    p->yaw = WrapAngle(p->yaw + input.look.x*.00185f);
 
     p->hurtTime=fmaxf(0,p->hurtTime-dt);
     p->hitTime=fmaxf(0,p->hitTime-dt);
+    p->precision=fmaxf(0,p->precision-dt);
     p->chainTime=fmaxf(0,p->chainTime-dt);
     if(!p->chainTime) p->chain=0;
     p->parryTime=fmaxf(0,p->parryTime-dt);
@@ -221,14 +222,15 @@ void StepPlayer(Player *p, Controls input, float dt)
     p->idlePhase = Wrap(p->idlePhase + dt/3.2f, 0, 1);
     Vector3 prev=p->position;
     float distance=moving ? Lerp(walkSpeed,runSpeed*(p->armor[3]?1.03f+.025f*Grade(p->armor[3]):1),p->sprint)*dt : 0;
-    if(p->flying && moving) distance=Lerp(5,12,p->sprint)*dt;
+    if(moving && InWater(p,.30f)) distance=Lerp(1.65f,4.5f,p->sprint)*dt;
+    if(p->flying && moving) distance=Lerp(2.05f,6.25f,p->sprint)*dt;
     else distance*=(block?.56f:1)*(1-.63f*p->heat);
     float impact=p->verticalSpeed;
     bool airborne=!p->grounded && !p->flying;
     Simulate(p,sinf(direction)*distance,-cosf(direction)*distance,input,dt);
     if(airborne && p->grounded && impact<-1.5f)
         p->rebound=Clamp(-impact*.54f,0,5);
-    float target=p->grounded?Clamp(input.look.x*.003f/fmaxf(dt,.004f)*.035f,-.22f,.22f)*p->movement:0;
+    float target=p->grounded?Clamp(input.look.x*.00185f/fmaxf(dt,.004f)*.035f,-.22f,.22f)*p->movement:0;
     float support=0,focus=0;
     if(p->terrain && p->grounded && !p->climb && !p->flying){
         float cs=cosf(p->heading),sn=sinf(p->heading);

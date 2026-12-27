@@ -2,6 +2,7 @@
 #include "game_state.h"
 bool InitInventory(RelayGame *g);
 void FreeInventory(RelayGame *g);
+void SelectTemplate(Inventory *a,const BlockFactory *f,int id,bool right);
 void ClickCatalog(Inventory *a,int id,bool right);
 void MoveStack(Stack *hand,Stack *slot,bool one);
 bool BuildChoice(Items *it,Stack *input,const BlockFactory *f,int option);

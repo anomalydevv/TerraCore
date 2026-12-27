@@ -1,7 +1,7 @@
 #version 330
 uniform vec3 forwardRay,rightRay,upRay;
 uniform vec2 resolution;
-uniform float daylight,clockTime;
+uniform float daylight,clockTime,rain;
 out vec4 finalColor;
 void main(){
     vec2 uv=2.*gl_FragCoord.xy/resolution-1.;
@@ -19,5 +19,6 @@ void main(){
     sky=mix(night,sky,daylight);
     sky+=vec3(.52,.17,.025)*exp(-abs(light.y)*9.)*(1.-h);
     sky+=vec3(1.,.85,.58)*(.42*exp(-sun*6.)+1.-smoothstep(.027,.031,sun));
-    finalColor=vec4(sky,1.);
+    vec3 clouds=mix(vec3(.65,.73,.81),vec3(.26,.23,.46),clamp(rain-2.,0.,1.));
+    finalColor=vec4(mix(sky,clouds*(.33+.67*daylight),rain*.28),1.);
 }
